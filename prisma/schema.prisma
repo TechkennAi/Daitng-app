@@ -1,0 +1,496 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+// NextAuth.js required models
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// Password reset tokens for OTP-based password reset
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  otp       String   // 6-digit OTP code
+  expires   DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  userId    String?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@index([token])
+  @@index([otp])
+}
+
+// Main User model
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?   // For credential-based auth
+  role          String    @default("USER") // USER, ADMIN, MODERATOR
+  subscriptionPlan String @default("FREE") // FREE, PRO, PREMIUM
+  subscriptionExpiry DateTime? // When pro subscription expires
+  isGenerated   Boolean   @default(false) // Track if this is a generated user for cleanup
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  accounts         Account[]
+  sessions         Session[]
+  profile          Profile?
+  sentMessages     Message[] @relation("MessageSender")
+  conversations1   Conversation[] @relation("ConversationUser1")
+  conversations2   Conversation[] @relation("ConversationUser2")
+  sentLikes        Like[]    @relation("LikeSender")
+  receivedLikes    Like[]    @relation("LikeReceiver")
+  matches          Match[]   @relation("MatchUser1")
+  matchedBy        Match[]   @relation("MatchUser2")
+  passwordResetTokens PasswordResetToken[]
+  notifications    Notification[] @relation("UserNotifications")
+  posts            Post[]
+  postLikes        PostLike[]
+  comments         Comment[]
+  stories          Story[]
+  
+  // Military Hub Relations
+  createdGroups    MilitaryGroup[] @relation("GroupCreator")
+  groupMemberships GroupMember[] @relation("GroupMemberships")
+  groupPosts       GroupPost[] @relation("GroupPosts")
+  groupPostLikes   GroupPostLike[] @relation("GroupPostLikes")
+  groupPostComments GroupPostComment[] @relation("GroupPostComments")
+}
+
+// Detailed profile information
+model Profile {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  bio               String?
+  age               Int?
+  location          String?
+  latitude          Float?   // For geolocation-based filtering
+  longitude         Float?   // For geolocation-based filtering
+  height            String?
+  relationshipGoals String?
+  verified          Boolean  @default(false)
+  isOnline          Boolean  @default(false)
+  lastSeen          DateTime @default(now())
+  joinDate          DateTime @default(now())
+  profileCompleted  Boolean  @default(false) // Track if initial profile setup is completed
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Military-specific information
+  militaryProfile MilitaryProfile?
+  
+  // Relations
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  photos          Photo[]
+  interests       Interest[]
+  personalityTraits PersonalityTrait[]
+  lifestyle       Lifestyle?
+  preferences     Preference?
+
+  @@index([userId])
+  @@index([isOnline])
+  @@index([verified])
+}
+
+// Military-specific profile data
+model MilitaryProfile {
+  id              String @id @default(cuid())
+  profileId       String @unique
+  rank            String
+  branch          String // Army, Navy, Air Force, etc.
+  yearsOfService  Int
+  occupation      String?
+  education       String?
+  specialization  String?
+  deployments     Int?   @default(0)
+  awards          String? // JSON string of awards/medals
+  securityClearance String?
+  currentBase     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}
+
+// User photos
+model Photo {
+  id        String   @id @default(cuid())
+  profileId String
+  url       String
+  isMain    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@index([isMain])
+}
+
+// User interests
+model Interest {
+  id        String @id @default(cuid())
+  profileId String
+  name      String
+  category  String
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@index([category])
+}
+
+// Personality traits with percentages
+model PersonalityTrait {
+  id         String @id @default(cuid())
+  profileId  String
+  trait      String
+  percentage Int
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@index([trait])
+}
+
+// Lifestyle information
+model Lifestyle {
+  id        String @id @default(cuid())
+  profileId String @unique
+  drinking  String?
+  smoking   String?
+  exercise  String?
+  diet      String?
+  pets      String?
+  socialHabits String?
+  livingSituation String?
+  workSchedule String?
+  travelFrequency String?
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}
+
+// User preferences for what they're looking for
+model Preference {
+  id               String @id @default(cuid())
+  profileId        String @unique
+  ageRangeMin      Int?
+  ageRangeMax      Int?
+  maxDistance      Int?
+  relationshipType String?
+  dealBreakers     String? // JSON array of deal breakers
+  preferredRank    String?
+  preferredBranch  String?
+  wantChildren     String?
+  religion         String?
+  politicalViews   String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}
+
+// Conversations between users
+model Conversation {
+  id           String   @id @default(cuid())
+  participant1 String
+  participant2 String
+  lastMessage  String?
+  lastMessageAt DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user1    User      @relation("ConversationUser1", fields: [participant1], references: [id], onDelete: Cascade)
+  user2    User      @relation("ConversationUser2", fields: [participant2], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@unique([participant1, participant2])
+}
+
+// Messages between users
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  senderId       String
+  content        String
+  read           Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+}
+
+// Likes between users
+model Like {
+  id         String   @id @default(cuid())
+  senderId   String
+  receiverId String
+  createdAt  DateTime @default(now())
+
+  sender   User @relation("LikeSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("LikeReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([senderId, receiverId])
+}
+
+// Matches when both users like each other
+model Match {
+  id        String   @id @default(cuid())
+  user1Id   String
+  user2Id   String
+  createdAt DateTime @default(now())
+
+  user1 User @relation("MatchUser1", fields: [user1Id], references: [id], onDelete: Cascade)
+  user2 User @relation("MatchUser2", fields: [user2Id], references: [id], onDelete: Cascade)
+
+  @@unique([user1Id, user2Id])
+}
+
+// Notifications for user activities
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String   // User who receives the notification
+  type      String   // "like", "match", "message", etc.
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  data      String?  // JSON string for additional data (e.g., sender info)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([read])
+  @@index([type])
+}
+
+// User posts for news feed
+model Post {
+  id        String   @id @default(cuid())
+  userId    String
+  content   String
+  imageUrl  String?  // Optional image attachment
+  likes     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postLikes PostLike[]
+  comments  Comment[]
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// Post likes (separate from user likes)
+model PostLike {
+  id     String @id @default(cuid())
+  postId String
+  userId String
+  createdAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+  @@index([postId])
+  @@index([userId])
+}
+
+// Customer care complaints
+model CustomerComplaint {
+  id           String   @id @default(cuid())
+  subject      String
+  category     String   @default("other") // technical, account, billing, harassment, privacy, feature, other
+  description  String
+  priority     String   @default("medium") // low, medium, high, urgent
+  status       String   @default("open") // open, in_progress, resolved, closed
+  userEmail    String
+  userName     String
+  adminResponse String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([status])
+  @@index([priority])
+  @@index([category])
+  @@index([userEmail])
+  @@index([createdAt])
+}
+
+// Comments on posts
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+  @@index([userId])
+}
+
+// Military Hub Groups (like Facebook pages)
+model MilitaryGroup {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  branch      String?  // Army, Navy, Air Force, etc.
+  category    String?  // Unit, Base, General, etc.
+  imageUrl    String?  // Group cover image
+  isPublic    Boolean  @default(true)
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy User @relation("GroupCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  members   GroupMember[]
+  posts     GroupPost[]
+
+  @@index([branch])
+  @@index([category])
+  @@index([createdById])
+  @@index([isPublic])
+}
+
+// Group membership
+model GroupMember {
+  id      String @id @default(cuid())
+  groupId String
+  userId  String
+  role    String @default("member") // member, admin, moderator
+  joinedAt DateTime @default(now())
+
+  group MilitaryGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User @relation("GroupMemberships", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([groupId])
+  @@index([userId])
+  @@index([role])
+}
+
+// Posts within military groups
+model GroupPost {
+  id        String   @id @default(cuid())
+  groupId   String
+  userId    String
+  content   String
+  imageUrl  String?  // Optional image attachment
+  likesCount Int     @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  group    MilitaryGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user     User @relation("GroupPosts", fields: [userId], references: [id], onDelete: Cascade)
+  likes    GroupPostLike[]
+  comments GroupPostComment[]
+
+  @@index([groupId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// Likes on group posts
+model GroupPostLike {
+  id     String @id @default(cuid())
+  postId String
+  userId String
+  createdAt DateTime @default(now())
+
+  post GroupPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation("GroupPostLikes", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+  @@index([postId])
+  @@index([userId])
+}
+
+// Comments on group posts
+model GroupPostComment {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  post GroupPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation("GroupPostComments", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+  @@index([userId])
+}
+
+// Stories that expire after 24 hours
+model Story {
+  id        String   @id @default(cuid())
+  userId    String
+  mediaUrl  String   // URL to image or video
+  mediaType String   // "image" or "video"
+  caption   String?  // Optional caption
+  expiresAt DateTime // 24 hours from creation
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([createdAt])
+}
