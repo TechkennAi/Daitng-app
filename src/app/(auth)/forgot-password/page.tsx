@@ -70,11 +70,11 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 px-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-50 via-rose-50 to-red-50 px-4">
       <div className="w-full max-w-md">
         <Card className="shadow-xl">
           <CardHeader className="flex flex-col items-center pb-6">
-            <div className="text-4xl mb-4">🎖️</div>
+            <div className="text-4xl mb-4">💕</div>
             <h1 className="text-2xl font-bold text-gray-900">Forgot Password</h1>
             <p className="text-gray-600 text-center mt-2">
               Enter your email address and we'll send you a verification code
@@ -122,9 +122,8 @@ export default function ForgotPasswordPage() {
               
               <Button
                 type="submit"
-                color="primary"
                 size="lg"
-                className="w-full"
+                className="w-full bg-gradient-to-r from-pink-600 to-red-600 text-white font-semibold py-3 rounded-xl hover:shadow-lg hover:scale-[1.02] transition-all duration-300"
                 isLoading={isLoading}
                 disabled={isLoading}
               >
@@ -137,7 +136,7 @@ export default function ForgotPasswordPage() {
                 Remember your password?{' '}
                 <Link 
                   href="/login" 
-                  className="text-blue-600 hover:text-blue-500 font-medium"
+                  className="text-pink-600 hover:text-pink-700 font-medium"
                 >
                   Sign in
                 </Link>
@@ -149,7 +148,7 @@ export default function ForgotPasswordPage() {
                 Don't have an account?{' '}
                 <Link 
                   href="/register" 
-                  className="text-blue-600 hover:text-blue-500 font-medium"
+                  className="text-pink-600 hover:text-pink-700 font-medium"
                 >
                   Sign up
                 </Link>

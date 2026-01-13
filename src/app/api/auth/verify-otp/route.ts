@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
 import crypto from 'crypto';
-
-const prisma = new PrismaClient();
 
 // Validation schema
 const verifyOtpSchema = z.object({

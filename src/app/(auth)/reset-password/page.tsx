@@ -121,11 +121,11 @@ export default function ResetPasswordPage() {
   const passwordStrength = getPasswordStrength(password || '');
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 px-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-50 via-rose-50 to-red-50 px-4">
       <div className="w-full max-w-md">
         <Card className="shadow-xl">
           <CardHeader className="flex flex-col items-center pb-6">
-            <div className="text-4xl mb-4">🔐</div>
+            <div className="text-4xl mb-4">💖</div>
             <h1 className="text-2xl font-bold text-gray-900">Reset Password</h1>
             <p className="text-gray-600 text-center mt-2">
               Enter your new password below
@@ -218,19 +218,19 @@ export default function ResetPasswordPage() {
               <div className="text-xs text-gray-600 space-y-1">
                 <p>Password requirements:</p>
                 <ul className="list-disc list-inside space-y-1 ml-2">
-                  <li className={password?.length >= 9 ? 'text-green-600' : ''}>
+                  <li className={password?.length >= 9 ? 'text-pink-600' : ''}>
                     At least 9 characters long
                   </li>
-                  <li className={/[a-z]/.test(password || '') ? 'text-green-600' : ''}>
+                  <li className={/[a-z]/.test(password || '') ? 'text-pink-600' : ''}>
                     Contains lowercase letter
                   </li>
-                  <li className={/[A-Z]/.test(password || '') ? 'text-green-600' : ''}>
+                  <li className={/[A-Z]/.test(password || '') ? 'text-pink-600' : ''}>
                     Contains uppercase letter
                   </li>
-                  <li className={/[0-9]/.test(password || '') ? 'text-green-600' : ''}>
+                  <li className={/[0-9]/.test(password || '') ? 'text-pink-600' : ''}>
                     Contains number
                   </li>
-                  <li className={/[^A-Za-z0-9]/.test(password || '') ? 'text-green-600' : ''}>
+                  <li className={/[^A-Za-z0-9]/.test(password || '') ? 'text-pink-600' : ''}>
                     Contains special character
                   </li>
                 </ul>
@@ -238,9 +238,8 @@ export default function ResetPasswordPage() {
               
               <Button
                 type="submit"
-                color="primary"
                 size="lg"
-                className="w-full"
+                className="w-full bg-gradient-to-r from-pink-600 to-red-600 text-white font-semibold py-3 rounded-xl hover:shadow-lg hover:scale-[1.02] transition-all duration-300"
                 isLoading={isLoading}
                 disabled={isLoading}
               >
@@ -251,7 +250,7 @@ export default function ResetPasswordPage() {
             <div className="mt-6 text-center">
               <Link 
                 href="/login" 
-                className="text-blue-600 hover:text-blue-500 font-medium"
+                className="text-pink-600 hover:text-pink-700 font-medium"
               >
                 ← Back to login
               </Link>

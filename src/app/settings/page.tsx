@@ -1,76 +1,138 @@
 "use client";
 import { useSession } from "next-auth/react";
 import { redirect } from "next/navigation";
-import { useState, useEffect } from "react";
-import { Card, CardBody, CardHeader, Button, Switch, Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, useDisclosure, Textarea, Input, Select, SelectItem } from "@heroui/react";
-import { HiSun, HiMoon, HiChatBubbleLeftEllipsis, HiUser, HiBell, HiShieldCheck } from "react-icons/hi2";
-import Link from "next/link";
+import { useState } from "react";
+import { toast } from "react-hot-toast";
+import { Eye, EyeOff, AlertTriangle, Edit3 } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 export default function SettingsPage() {
   const { data: session, status } = useSession();
-  const [darkMode, setDarkMode] = useState(false);
-  const { isOpen: isCustomerCareOpen, onOpen: onCustomerCareOpen, onOpenChange: onCustomerCareOpenChange } = useDisclosure();
-  const [complaintData, setComplaintData] = useState({
-    subject: '',
-    category: '',
-    description: '',
-    priority: 'medium'
+  const router = useRouter();
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [showEmailForm, setShowEmailForm] = useState(false);
+  const [showDeactivateForm, setShowDeactivateForm] = useState(false);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  
+  const [passwordData, setPasswordData] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: ''
   });
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  
+  const [emailData, setEmailData] = useState({
+    newEmail: '',
+    password: ''
+  });
+  
+  const [deactivateData, setDeactivateData] = useState({
+    password: '',
+    reason: '',
+    confirmation: ''
+  });
 
-  useEffect(() => {
-    // Check for saved dark mode preference
-    const savedDarkMode = localStorage.getItem('darkMode') === 'true';
-    setDarkMode(savedDarkMode);
-    if (savedDarkMode) {
-      document.documentElement.classList.add('dark');
+  const handlePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (passwordData.newPassword !== passwordData.confirmPassword) {
+      toast.error('New passwords do not match');
+      return;
     }
-  }, []);
-
-  const toggleDarkMode = () => {
-    const newDarkMode = !darkMode;
-    setDarkMode(newDarkMode);
-    localStorage.setItem('darkMode', newDarkMode.toString());
+    if (passwordData.newPassword.length < 6) {
+      toast.error('Password must be at least 6 characters long');
+      return;
+    }
     
-    if (newDarkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
+    setIsLoading(true);
+    try {
+      const response = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPassword: passwordData.currentPassword,
+          newPassword: passwordData.newPassword
+        })
+      });
+      
+      if (response.ok) {
+        toast.success('Password changed successfully');
+        setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
+        setShowPasswordForm(false);
+      } else {
+        const error = await response.json();
+        toast.error(error.message || 'Failed to change password');
+      }
+    } catch (error) {
+      toast.error('An error occurred while changing password');
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  const handleComplaintSubmit = async () => {
-    if (!complaintData.subject || !complaintData.description) {
-      alert('Please fill in all required fields');
+  const handleEmailChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!emailData.newEmail || !emailData.password) {
+      toast.error('Please fill in all fields');
       return;
     }
-
-    setIsSubmitting(true);
+    
+    setIsLoading(true);
     try {
-      const response = await fetch('/api/customer-care/complaints', {
+      const response = await fetch('/api/auth/change-email', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...complaintData,
-          userEmail: session?.user?.email,
-          userName: session?.user?.name
-        }),
+          newEmail: emailData.newEmail,
+          password: emailData.password
+        })
       });
-
+      
       if (response.ok) {
-        alert('Your complaint has been submitted successfully. We will get back to you soon.');
-        setComplaintData({ subject: '', category: '', description: '', priority: 'medium' });
-        onCustomerCareOpenChange();
+        toast.success('Email changed successfully');
+        setEmailData({ newEmail: '', password: '' });
+        setShowEmailForm(false);
       } else {
-        throw new Error('Failed to submit complaint');
+        const error = await response.json();
+        toast.error(error.message || 'Failed to change email');
       }
     } catch (error) {
-      console.error('Error submitting complaint:', error);
-      alert('Failed to submit complaint. Please try again.');
+      toast.error('An error occurred while changing email');
     } finally {
-      setIsSubmitting(false);
+      setIsLoading(false);
+    }
+  };
+
+  const handleAccountDeactivation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (deactivateData.confirmation !== 'DEACTIVATE') {
+      toast.error('Please type DEACTIVATE to confirm');
+      return;
+    }
+    
+    setIsLoading(true);
+    try {
+      const response = await fetch('/api/auth/deactivate-account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          password: deactivateData.password,
+          reason: deactivateData.reason
+        })
+      });
+      
+      if (response.ok) {
+        toast.success('Account deactivated successfully');
+        // Redirect to login or home page
+        window.location.href = '/';
+      } else {
+        const error = await response.json();
+        toast.error(error.message || 'Failed to deactivate account');
+      }
+    } catch (error) {
+      toast.error('An error occurred while deactivating account');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -86,227 +148,234 @@ export default function SettingsPage() {
     redirect("/login");
   }
 
-  const complaintCategories = [
-    { key: 'technical', label: 'Technical Issue' },
-    { key: 'account', label: 'Account Problem' },
-    { key: 'billing', label: 'Billing Issue' },
-    { key: 'harassment', label: 'Harassment/Abuse' },
-    { key: 'privacy', label: 'Privacy Concern' },
-    { key: 'feature', label: 'Feature Request' },
-    { key: 'other', label: 'Other' }
-  ];
-
-  const priorityLevels = [
-    { key: 'low', label: 'Low' },
-    { key: 'medium', label: 'Medium' },
-    { key: 'high', label: 'High' },
-    { key: 'urgent', label: 'Urgent' }
-  ];
-
   return (
-    <div className="container mx-auto px-4 py-8 dark:bg-gray-900 min-h-screen overflow-x-hidden">
+    <div className="container mx-auto px-4 py-8">
       <div className="max-w-4xl mx-auto">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-8">Settings</h1>
+        <h1 className="text-3xl font-bold text-gray-900 mb-8">Account Settings</h1>
         
-        <div className="grid gap-6">
-          {/* Account Information */}
-          <Card className="dark:bg-gray-800">
-            <CardHeader className="flex gap-3">
-              <HiUser className="w-6 h-6 text-green-700" />
-              <div className="flex flex-col">
-                <p className="text-lg font-semibold dark:text-white">Account Information</p>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Your basic account details</p>
-              </div>
-            </CardHeader>
-            <CardBody>
-              <div className="space-y-3">
-                <div>
-                  <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Email</p>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">{session?.user?.email}</p>
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Name</p>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">{session?.user?.name || 'Not set'}</p>
-                </div>
-                <Button as={Link} href="/my-profile" color="primary" variant="flat" size="sm">
-                  Edit Profile
-                </Button>
-              </div>
-            </CardBody>
-          </Card>
+        {/* Account Information */}
+        <div className="bg-white rounded-lg shadow-md p-6 mb-6">
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-xl font-semibold text-gray-800">Account Information</h2>
+            <button
+              onClick={() => router.push('/profile')}
+              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-pink-500 to-purple-600 text-white rounded-lg hover:from-pink-600 hover:to-purple-700 transition-all duration-300 shadow-md hover:shadow-lg"
+            >
+              <Edit3 className="w-4 h-4" />
+              Edit Profile
+            </button>
+          </div>
+          <div className="space-y-3">
+            <div>
+              <label className="text-sm font-medium text-gray-700">Email</label>
+              <p className="text-gray-900">{session?.user?.email}</p>
+            </div>
+            <div>
+              <label className="text-sm font-medium text-gray-700">Name</label>
+              <p className="text-gray-900">{session?.user?.name || 'Not set'}</p>
+            </div>
+          </div>
+        </div>
 
-          {/* Appearance Settings */}
-          <Card className="dark:bg-gray-800">
-            <CardHeader className="flex gap-3">
-              {darkMode ? <HiMoon className="w-6 h-6 text-blue-600" /> : <HiSun className="w-6 h-6 text-yellow-600" />}
-              <div className="flex flex-col">
-                <p className="text-lg font-semibold dark:text-white">Appearance</p>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Customize your app appearance</p>
-              </div>
-            </CardHeader>
-            <CardBody>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium dark:text-white">Dark Mode</p>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">Switch between light and dark themes</p>
-                </div>
-                <Switch
-                  isSelected={darkMode}
-                  onValueChange={toggleDarkMode}
-                  color="success"
-                  startContent={<HiSun />}
-                  endContent={<HiMoon />}
+        {/* Change Email */}
+        <div className="bg-white rounded-lg shadow-md p-6 mb-6">
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-xl font-semibold text-gray-800">Change Email</h2>
+            <button
+              onClick={() => setShowEmailForm(!showEmailForm)}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              {showEmailForm ? 'Cancel' : 'Change Email'}
+            </button>
+          </div>
+          
+          {showEmailForm && (
+            <form onSubmit={handleEmailChange} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  New Email Address
+                </label>
+                <input
+                  type="email"
+                  value={emailData.newEmail}
+                  onChange={(e) => setEmailData({...emailData, newEmail: e.target.value})}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  required
                 />
               </div>
-            </CardBody>
-          </Card>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Current Password
+                </label>
+                <input
+                  type="password"
+                  value={emailData.password}
+                  onChange={(e) => setEmailData({...emailData, password: e.target.value})}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+              >
+                {isLoading ? 'Changing...' : 'Change Email'}
+              </button>
+            </form>
+          )}
+        </div>
 
-          {/* Customer Care */}
-          <Card className="dark:bg-gray-800">
-            <CardHeader className="flex gap-3">
-              <HiChatBubbleLeftEllipsis className="w-6 h-6 text-purple-600" />
-              <div className="flex flex-col">
-                <p className="text-lg font-semibold dark:text-white">Customer Care</p>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Get help and submit complaints</p>
+        {/* Change Password */}
+        <div className="bg-white rounded-lg shadow-md p-6 mb-6">
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-xl font-semibold text-gray-800">Change Password</h2>
+            <button
+              onClick={() => setShowPasswordForm(!showPasswordForm)}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              {showPasswordForm ? 'Cancel' : 'Change Password'}
+            </button>
+          </div>
+          
+          {showPasswordForm && (
+            <form onSubmit={handlePasswordChange} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Current Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showCurrentPassword ? 'text' : 'password'}
+                    value={passwordData.currentPassword}
+                    onChange={(e) => setPasswordData({...passwordData, currentPassword: e.target.value})}
+                    className="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  >
+                    {showCurrentPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                  </button>
+                </div>
               </div>
-            </CardHeader>
-            <CardBody>
-              <div className="space-y-4">
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  Need help or have a complaint? Our customer care team is here to assist you.
-                </p>
-                <Button
-                  color="primary"
-                  variant="flat"
-                  onPress={onCustomerCareOpen}
-                  startContent={<HiChatBubbleLeftEllipsis className="w-4 h-4" />}
-                >
-                  Submit a Complaint
-                </Button>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  New Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showNewPassword ? 'text' : 'password'}
+                    value={passwordData.newPassword}
+                    onChange={(e) => setPasswordData({...passwordData, newPassword: e.target.value})}
+                    className="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    required
+                    minLength={6}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword(!showNewPassword)}
+                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  >
+                    {showNewPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                  </button>
+                </div>
               </div>
-            </CardBody>
-          </Card>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Confirm New Password
+                </label>
+                <input
+                  type="password"
+                  value={passwordData.confirmPassword}
+                  onChange={(e) => setPasswordData({...passwordData, confirmPassword: e.target.value})}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+              >
+                {isLoading ? 'Changing...' : 'Change Password'}
+              </button>
+            </form>
+          )}
+        </div>
 
-          {/* Privacy & Security */}
-          <Card className="dark:bg-gray-800">
-            <CardHeader className="flex gap-3">
-              <HiShieldCheck className="w-6 h-6 text-red-600" />
-              <div className="flex flex-col">
-                <p className="text-lg font-semibold dark:text-white">Privacy & Security</p>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Manage your privacy settings</p>
+        {/* Account Deactivation */}
+        <div className="bg-white rounded-lg shadow-md p-6 border-l-4 border-red-500">
+          <div className="flex justify-between items-center mb-4">
+            <div>
+              <h2 className="text-xl font-semibold text-red-800 flex items-center gap-2">
+                <AlertTriangle size={24} />
+                Deactivate Account
+              </h2>
+              <p className="text-sm text-red-600 mt-1">
+                This action cannot be undone. Your account will be permanently deactivated.
+              </p>
+            </div>
+            <button
+              onClick={() => setShowDeactivateForm(!showDeactivateForm)}
+              className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+            >
+              {showDeactivateForm ? 'Cancel' : 'Deactivate'}
+            </button>
+          </div>
+          
+          {showDeactivateForm && (
+            <form onSubmit={handleAccountDeactivation} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Reason for Deactivation (Optional)
+                </label>
+                <textarea
+                  value={deactivateData.reason}
+                  onChange={(e) => setDeactivateData({...deactivateData, reason: e.target.value})}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                  rows={3}
+                  placeholder="Tell us why you're leaving..."
+                />
               </div>
-            </CardHeader>
-            <CardBody>
-              <div className="space-y-3">
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  Privacy controls and security settings coming soon...
-                </p>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Current Password
+                </label>
+                <input
+                  type="password"
+                  value={deactivateData.password}
+                  onChange={(e) => setDeactivateData({...deactivateData, password: e.target.value})}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                  required
+                />
               </div>
-            </CardBody>
-          </Card>
-
-          {/* Notifications */}
-          <Card className="dark:bg-gray-800">
-            <CardHeader className="flex gap-3">
-              <HiBell className="w-6 h-6 text-orange-600" />
-              <div className="flex flex-col">
-                <p className="text-lg font-semibold dark:text-white">Notifications</p>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Manage your notification preferences</p>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Type "DEACTIVATE" to confirm
+                </label>
+                <input
+                  type="text"
+                  value={deactivateData.confirmation}
+                  onChange={(e) => setDeactivateData({...deactivateData, confirmation: e.target.value})}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                  placeholder="DEACTIVATE"
+                  required
+                />
               </div>
-            </CardHeader>
-            <CardBody>
-              <div className="space-y-3">
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  Notification settings coming soon...
-                </p>
-              </div>
-            </CardBody>
-          </Card>
+              <button
+                type="submit"
+                disabled={isLoading || deactivateData.confirmation !== 'DEACTIVATE'}
+                className="w-full px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 transition-colors"
+              >
+                {isLoading ? 'Deactivating...' : 'Permanently Deactivate Account'}
+              </button>
+            </form>
+          )}
         </div>
       </div>
-
-      {/* Customer Care Modal */}
-      <Modal 
-        isOpen={isCustomerCareOpen} 
-        onOpenChange={onCustomerCareOpenChange}
-        size="2xl"
-        scrollBehavior="inside"
-      >
-        <ModalContent>
-          {(onClose) => (
-            <>
-              <ModalHeader className="flex flex-col gap-1">
-                <h3 className="text-xl font-bold">Submit a Complaint</h3>
-                <p className="text-sm text-gray-500">We take all feedback seriously and will respond within 24-48 hours</p>
-              </ModalHeader>
-              <ModalBody>
-                <div className="space-y-4">
-                  <Input
-                    label="Subject"
-                    placeholder="Brief description of your issue"
-                    value={complaintData.subject}
-                    onChange={(e) => setComplaintData({...complaintData, subject: e.target.value})}
-                    isRequired
-                  />
-                  
-                  <Select
-                    label="Category"
-                    placeholder="Select a category"
-                    selectedKeys={complaintData.category ? [complaintData.category] : []}
-                    onSelectionChange={(keys) => {
-                      const selectedKey = Array.from(keys)[0] as string;
-                      setComplaintData({...complaintData, category: selectedKey});
-                    }}
-                  >
-                    {complaintCategories.map((category) => (
-                      <SelectItem key={category.key} value={category.key}>
-                        {category.label}
-                      </SelectItem>
-                    ))}
-                  </Select>
-
-                  <Select
-                    label="Priority"
-                    placeholder="Select priority level"
-                    selectedKeys={[complaintData.priority]}
-                    onSelectionChange={(keys) => {
-                      const selectedKey = Array.from(keys)[0] as string;
-                      setComplaintData({...complaintData, priority: selectedKey});
-                    }}
-                  >
-                    {priorityLevels.map((priority) => (
-                      <SelectItem key={priority.key} value={priority.key}>
-                        {priority.label}
-                      </SelectItem>
-                    ))}
-                  </Select>
-                  
-                  <Textarea
-                    label="Description"
-                    placeholder="Please provide detailed information about your issue or complaint"
-                    value={complaintData.description}
-                    onChange={(e) => setComplaintData({...complaintData, description: e.target.value})}
-                    minRows={4}
-                    isRequired
-                  />
-                </div>
-              </ModalBody>
-              <ModalFooter>
-                <Button color="danger" variant="light" onPress={onClose}>
-                  Cancel
-                </Button>
-                <Button 
-                  color="primary" 
-                  onPress={handleComplaintSubmit}
-                  isLoading={isSubmitting}
-                >
-                  Submit Complaint
-                </Button>
-              </ModalFooter>
-            </>
-          )}
-        </ModalContent>
-      </Modal>
     </div>
   );
 }

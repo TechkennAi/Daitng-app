@@ -3,19 +3,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { pusherClient } from '@/lib/pusher';
-
-interface Message {
-  id: string;
-  content: string;
-  senderId: string;
-  createdAt: string;
-  sender: {
-    id: string;
-    name: string | null;
-    image: string | null;
-  };
-  status?: 'sending' | 'sent' | 'failed';
-}
+import type { Channel } from 'pusher-js';
+import { Message } from '@/types/chat';
 
 interface UseChat {
   messages: Message[];
@@ -118,14 +107,13 @@ export function useChat(otherUserId?: string): UseChat {
     } finally {
       setIsLoading(false);
     }
-  }, [session?.user?.id]);
+  }, [session?.user?.id, session?.user?.image, session?.user?.name]);
 
   // Set up Pusher subscription for real-time messages with fallback polling
   useEffect(() => {
     if (!session?.user?.id) return;
 
-    let channel: any;
-    let pollingInterval: NodeJS.Timeout;
+    let channel: Channel | null = null;
 
     try {
       // Try to set up Pusher real-time messaging
@@ -143,15 +131,15 @@ export function useChat(otherUserId?: string): UseChat {
       channel.bind('new-message', handleNewMessage);
       
       // Handle Pusher connection errors
-      channel.bind('pusher:subscription_error', (error: any) => {
+      channel.bind('pusher:subscription_error', (error: unknown) => {
         console.warn('Pusher subscription error:', error);
       });
     } catch (error) {
       console.warn('Pusher connection failed, falling back to polling:', error);
     }
 
-    // Fallback: Poll for new messages every 30 seconds (reduced frequency)
-    pollingInterval = setInterval(async () => {
+    // Fallback: Poll for new messages every 60 seconds (reduced frequency for better performance)
+    const pollingInterval = setInterval(async () => {
       if (otherUserId && session?.user?.id) {
         try {
           const response = await fetch(`/api/messages?userId=${otherUserId}`);
@@ -169,7 +157,7 @@ export function useChat(otherUserId?: string): UseChat {
           console.warn('Polling fetch failed:', error);
         }
       }
-    }, 30000);
+    }, 60000); // Increased from 30s to 60s
 
     return () => {
       if (channel) {
@@ -180,9 +168,7 @@ export function useChat(otherUserId?: string): UseChat {
           console.warn('Error cleaning up Pusher:', error);
         }
       }
-      if (pollingInterval) {
-        clearInterval(pollingInterval);
-      }
+      clearInterval(pollingInterval);
     };
   }, [session?.user?.id, otherUserId]);
 

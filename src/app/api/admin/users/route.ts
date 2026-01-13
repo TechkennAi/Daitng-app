@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { requireAdminAuth } from '@/lib/admin-auth';
+import { verifyAdminToken } from '@/lib/admin-auth';
 
 // GET - Fetch all users
 export async function GET(request: NextRequest) {
   try {
     // Verify admin authentication
-    const admin = requireAdminAuth(request);
+    const admin = verifyAdminToken(request);
     if (!admin) {
       return NextResponse.json(
         { error: 'Unauthorized' },
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Fetch users with their profiles
+    // Fetch users with their profiles, subscriptions, and payments
     const users = await prisma.user.findMany({
       select: {
         id: true,
@@ -28,11 +28,42 @@ export async function GET(request: NextRequest) {
           select: {
             age: true,
             location: true,
-            militaryBranch: true,
+            militaryProfile: {
+              select: {
+                branch: true
+              }
+            },
             verified: true,
             isOnline: true,
             lastSeen: true
           }
+        },
+        subscription: {
+          select: {
+            id: true,
+            planId: true,
+            planName: true,
+            startDate: true,
+            endDate: true,
+            isActive: true,
+            amount: true,
+            currency: true
+          }
+        },
+        payments: {
+          select: {
+            id: true,
+            reference: true,
+            amount: true,
+            status: true,
+            planName: true,
+            paidAt: true,
+            createdAt: true
+          },
+          orderBy: {
+            createdAt: 'desc'
+          },
+          take: 5 // Get last 5 payments
         }
       },
       orderBy: {
@@ -47,13 +78,36 @@ export async function GET(request: NextRequest) {
       email: user.email,
       image: user.image,
       dateOfBirth: user.profile?.age ? new Date(Date.now() - (user.profile.age * 365.25 * 24 * 60 * 60 * 1000)).toISOString() : null,
-      militaryBranch: user.profile?.militaryBranch || null,
+      militaryBranch: user.profile?.militaryProfile?.branch || null,
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString(),
       emailVerified: user.emailVerified?.toISOString() || null,
       verified: user.profile?.verified || false,
       isOnline: user.profile?.isOnline || false,
       lastSeen: user.profile?.lastSeen?.toISOString() || null,
+      subscription: user.subscription ? {
+        id: user.subscription.id,
+        planId: user.subscription.planId,
+        planName: user.subscription.planName,
+        status: user.subscription.isActive ? 'active' : 'inactive',
+        startDate: user.subscription.startDate.toISOString(),
+        endDate: user.subscription.endDate.toISOString(),
+        amount: user.subscription.amount,
+        currency: user.subscription.currency
+      } : null,
+      payments: user.payments.map(payment => ({
+        id: payment.id,
+        reference: payment.reference,
+        amount: payment.amount,
+        status: payment.status,
+        planName: payment.planName,
+        paidAt: payment.paidAt?.toISOString() || null,
+        createdAt: payment.createdAt.toISOString()
+      })),
+      totalPaid: user.payments
+        .filter(p => p.status === 'success')
+        .reduce((sum, p) => sum + p.amount, 0),
+      lastPayment: user.payments.length > 0 ? user.payments[0] : null,
       location: user.profile?.location || null
     }));
 
@@ -76,7 +130,7 @@ export async function GET(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     // Verify admin authentication
-    const admin = requireAdminAuth(request);
+    const admin = verifyAdminToken(request);
     if (!admin) {
       return NextResponse.json(
         { error: 'Unauthorized' },

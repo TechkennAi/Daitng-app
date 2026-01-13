@@ -1,15 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
-import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your-admin-secret-key';
 
-// Admin credentials - password is bcrypt hashed
-const ADMIN_CREDENTIALS = {
-  email: process.env.ADMIN_EMAIL || 'admin@africanuniformsingles.com',
-  // Bcrypt hash of 'admin123' - in production, use environment variable
-  passwordHash: process.env.ADMIN_PASSWORD_HASH || '$2b$10$8wWA5Vlbps32MJmUlqhQ0OSApGl4JthWMmKzK4ufZo/bCsLyjxsQi'
+const DEFAULT_ADMIN_CREDENTIALS = {
+  email: 'admin@africanuniformsingles.com',
+  password: 'admin123',
 };
 
 export async function POST(request: NextRequest) {
@@ -23,17 +20,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check email first
-    if (email !== ADMIN_CREDENTIALS.email) {
+    const isProd = process.env.NODE_ENV === 'production';
+    const envEmail = process.env.ADMIN_EMAIL;
+    const envPassword = process.env.ADMIN_PASSWORD;
+
+    if (isProd && (!envEmail || !envPassword)) {
       return NextResponse.json(
-        { error: 'Invalid credentials' },
-        { status: 401 }
+        { error: 'Admin login not configured' },
+        { status: 500 }
       );
     }
 
-    // Verify password using bcrypt
-    const isPasswordValid = await bcrypt.compare(password, ADMIN_CREDENTIALS.passwordHash);
-    if (!isPasswordValid) {
+    const validByEnv =
+      typeof envEmail === 'string' &&
+      typeof envPassword === 'string' &&
+      email === envEmail &&
+      password === envPassword;
+
+    const validByDefault = !isProd && email === DEFAULT_ADMIN_CREDENTIALS.email && password === DEFAULT_ADMIN_CREDENTIALS.password;
+
+    if (!validByEnv && !validByDefault) {
       return NextResponse.json(
         { error: 'Invalid credentials' },
         { status: 401 }

@@ -3,9 +3,9 @@ import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 
 interface RouteParams {
-  params: {
+  params: Promise<{
     postId: string;
-  };
+  }>;
 }
 
 // GET - Fetch comments for a post
@@ -16,7 +16,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { postId } = params;
+    const { postId } = await params;
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '20');
@@ -34,7 +34,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     const comments = await prisma.comment.findMany({
       where: {
-        postId: postId
+        postId: postId,
+        parentId: null // Only fetch top-level comments
       },
       include: {
         user: {
@@ -50,6 +51,54 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
               }
             }
           }
+        },
+        _count: {
+          select: {
+            likes: true,
+            replies: true
+          }
+        },
+        likes: {
+          where: {
+            userId: session.user.id
+          },
+          select: {
+            userId: true
+          }
+        },
+        replies: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                profile: {
+                  select: {
+                    photos: {
+                      where: { isMain: true },
+                      select: { url: true }
+                    }
+                  }
+                }
+              }
+            },
+            _count: {
+              select: {
+                likes: true
+              }
+            },
+            likes: {
+              where: {
+                userId: session.user.id
+              },
+              select: {
+                userId: true
+              }
+            }
+          },
+          orderBy: {
+            createdAt: 'asc'
+          }
         }
       },
       orderBy: {
@@ -61,10 +110,22 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     const formattedComments = comments.map(comment => ({
       ...comment,
+      isLiked: comment.likes.length > 0,
+      likes: comment._count.likes,
+      repliesCount: comment._count.replies,
       user: {
         ...comment.user,
         avatar: comment.user.profile?.photos?.[0]?.url || null
-      }
+      },
+      replies: comment.replies.map(reply => ({
+        ...reply,
+        isLiked: reply.likes.length > 0,
+        likes: reply._count.likes,
+        user: {
+          ...reply.user,
+          avatar: reply.user.profile?.photos?.[0]?.url || null
+        }
+      }))
     }));
 
     return NextResponse.json({ comments: formattedComments });
@@ -82,8 +143,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { postId } = params;
-    const { content } = await request.json();
+    const { postId } = await params;
+    const { content, parentId } = await request.json();
 
     if (!content?.trim()) {
       return NextResponse.json({ error: 'Comment content is required' }, { status: 400 });
@@ -92,18 +153,32 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // Check if post exists
     const post = await prisma.post.findUnique({
       where: { id: postId },
-      select: { id: true }
+      select: { id: true, userId: true }
     });
 
     if (!post) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
 
+    // Check if parent comment exists if parentId is provided
+    let parentComment = null;
+    if (parentId) {
+      parentComment = await prisma.comment.findUnique({
+        where: { id: parentId },
+        select: { id: true, userId: true }
+      });
+
+      if (!parentComment) {
+        return NextResponse.json({ error: 'Parent comment not found' }, { status: 404 });
+      }
+    }
+
     const comment = await prisma.comment.create({
       data: {
         content: content.trim(),
         userId: session.user.id,
-        postId: postId
+        postId: postId,
+        parentId: parentId || null
       },
       include: {
         user: {
@@ -123,8 +198,53 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       }
     });
 
+    // Create notification if not self-comment
+    if (post.userId !== session.user.id && !parentId) {
+      try {
+        await prisma.notification.create({
+          data: {
+            userId: post.userId,
+            type: 'comment',
+            title: `${session.user.name || 'Someone'} commented on your post`,
+            message: content.length > 50 ? `${content.substring(0, 50)}...` : content,
+            data: JSON.stringify({
+              postId,
+              senderId: session.user.id
+            })
+          }
+        });
+      } catch (error) {
+        console.error('Error creating comment notification:', error);
+      }
+    }
+
+    // Create notification for parent comment author if reply
+    if (parentId && parentComment && parentComment.userId !== session.user.id) {
+      try {
+        await prisma.notification.create({
+          data: {
+            userId: parentComment.userId,
+            type: 'comment_reply',
+            title: `${session.user.name || 'Someone'} replied to your comment`,
+            message: content.length > 50 ? `${content.substring(0, 50)}...` : content,
+            data: JSON.stringify({
+              postId,
+              commentId: parentId,
+              senderId: session.user.id
+            })
+          }
+        });
+      } catch (error) {
+        console.error('Error creating reply notification:', error);
+      }
+    }
+
     const formattedComment = {
       ...comment,
+      isLiked: false,
+      likes: 0,
+      repliesCount: 0,
+      replies: [],
       user: {
         ...comment.user,
         avatar: comment.user.profile?.photos?.[0]?.url || null

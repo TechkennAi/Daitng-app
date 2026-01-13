@@ -17,41 +17,19 @@ export async function GET(request: NextRequest) {
     const currentUserId = session.user.id;
     const { searchParams } = new URL(request.url);
     
-    // Get query parameters for filtering
-    const ageMin = parseInt(searchParams.get('ageMin') || '18');
-    const ageMax = parseInt(searchParams.get('ageMax') || '65');
-    const maxDistance = parseInt(searchParams.get('maxDistance') || '50');
-    const branch = searchParams.get('branch');
+    // Get basic pagination parameters only
     const limit = parseInt(searchParams.get('limit') || '10');
     const offset = parseInt(searchParams.get('offset') || '0');
 
-    // Build where clause for filtering
+    // Show ALL users except current user - no matching restrictions, no profile requirements
     const whereClause: any = {
-      userId: {
-        not: currentUserId // Exclude current user
-      },
-      OR: [
-        {
-          age: {
-            gte: ageMin,
-            lte: ageMax
-          }
-        },
-        {
-          age: null // Include users with no age specified
-        }
-      ]
+      id: {
+        not: currentUserId // Only exclude current user
+      }
     };
 
-    // Add branch filter if specified
-    if (branch && branch !== 'all') {
-      whereClause.militaryProfile = {
-        branch: branch
-      };
-    }
-
-    // Create cache key
-    const cacheKey = `discover_${currentUserId}_${ageMin}_${ageMax}_${maxDistance}_${branch}_${limit}_${offset}`;
+    // Create simple cache key
+    const cacheKey = `discover_${currentUserId}_${limit}_${offset}`;
     
     // Check cache first
     const cached = cache.get(cacheKey);
@@ -59,77 +37,83 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(cached.data);
     }
 
-    // Optimized query with selective field inclusion
-    const profiles = await prisma.profile.findMany({
+    // Get total count for pagination (separate optimized query)
+    const totalCount = await prisma.user.count({
+      where: whereClause
+    });
+
+    // Optimized query with selective field inclusion and better ordering
+    const users = await prisma.user.findMany({
       where: whereClause,
       select: {
         id: true,
-        userId: true,
-        age: true,
-        location: true,
-        bio: true,
-        isOnline: true,
-        lastSeen: true,
-        verified: true,
-        user: {
+        name: true,
+        email: true,
+        profile: {
           select: {
             id: true,
-            name: true
+            age: true,
+            location: true,
+            bio: true,
+            isOnline: true,
+            lastSeen: true,
+            verified: true,
+            militaryProfile: {
+              select: {
+                branch: true,
+                rank: true,
+                yearsOfService: true
+              }
+            },
+            photos: {
+              select: {
+                id: true,
+                url: true,
+                isMain: true
+              },
+              orderBy: {
+                isMain: 'desc'
+              },
+              take: 2 // Reduced for better performance
+            },
+            interests: {
+              select: {
+                name: true
+              },
+              take: 3 // Reduced for better performance
+            }
           }
-        },
-        militaryProfile: {
-          select: {
-            branch: true,
-            rank: true,
-            yearsOfService: true
-          }
-        },
-        photos: {
-          select: {
-            id: true,
-            url: true,
-            isMain: true
-          },
-          orderBy: {
-            isMain: 'desc'
-          },
-          take: 3 // Limit photos for performance
-        },
-        interests: {
-          select: {
-            name: true
-          },
-          take: 5 // Limit interests for performance
         }
       },
       orderBy: [
-        { isOnline: 'desc' },
-        { lastSeen: 'desc' }
+        { id: 'asc' } // Simple stable sort for consistent pagination
       ],
-      take: limit,
+      take: Math.min(limit, 50), // Cap at 50 for performance
       skip: offset
     });
 
     // Transform the data to match the expected format
-    const members = profiles.map(profile => ({
-      id: profile.userId,
-      name: profile.user.name || 'Unknown',
-      age: profile.age || 0,
-      rank: profile.militaryProfile?.rank || 'Not specified',
-      branch: profile.militaryProfile?.branch || 'Not specified',
-      location: profile.location || 'Location not specified',
-      bio: profile.bio || 'No bio available',
-      interests: profile.interests?.map(interest => interest.name) || [],
-      photos: profile.photos.map(photo => photo.url) || [],
-      isOnline: profile.isOnline || false,
-      isVerified: profile.verified || false,
+    const members = users.map(user => ({
+      id: user.id,
+      name: user.name || 'Unknown',
+      age: user.profile?.age || 0,
+      rank: user.profile?.militaryProfile?.rank || 'Not specified',
+      branch: user.profile?.militaryProfile?.branch || 'Not specified',
+      location: user.profile?.location || 'Location not specified',
+      bio: user.profile?.bio || 'No bio available',
+      interests: user.profile?.interests?.map(interest => interest.name) || [],
+      photos: user.profile?.photos.map(photo => photo.url) || [],
+      isOnline: user.profile?.isOnline || false,
+      isVerified: user.profile?.verified || false,
       distance: '5 km away' // TODO: Calculate actual distance based on coordinates
     }));
 
     const response = {
       members,
-      total: profiles.length,
-      hasMore: profiles.length === limit
+      total: totalCount,
+      count: users.length,
+      hasMore: offset + users.length < totalCount,
+      nextOffset: offset + users.length
     };
 
     // Cache the response

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useCallback, memo } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import { Camera, Upload, X, Star, Trash2, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@heroui/react';
 import Image from 'next/image';
@@ -9,7 +9,7 @@ import { useToast } from '@/contexts/ToastContext';
 
 interface Photo {
   id: string;
-  url: string; // base64 data URL for database storage
+  url: string;
   isMain: boolean;
   caption?: string;
   file?: File;
@@ -23,7 +23,7 @@ interface PhotoUploadProps {
   type?: 'profile' | 'gallery';
 }
 
-function PhotoUpload({ 
+export default function PhotoUpload({ 
   photos, 
   onPhotosChange, 
   maxPhotos = 6, 
@@ -32,12 +32,18 @@ function PhotoUpload({
 }: PhotoUploadProps) {
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { updateProfile, refreshPhotos } = useProfile();
   const { success, error } = useToast();
 
-  const handleFileSelect = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+  const handleFileSelect = useCallback(async (files: FileList | null) => {
+    console.log('PhotoUpload: File selection triggered', files);
+    
+    if (!files || files.length === 0) {
+      console.log('No files selected');
+      return;
+    }
 
     // Check if adding these files would exceed the limit
     if (photos.length + files.length > maxPhotos) {
@@ -76,8 +82,11 @@ function PhotoUpload({
         });
       }
 
-      const updatedPhotos = [...photos, ...newPhotos];
-      onPhotosChange(updatedPhotos);
+      if (newPhotos.length > 0) {
+        const updatedPhotos = [...photos, ...newPhotos];
+        onPhotosChange(updatedPhotos);
+        console.log('Photos updated:', updatedPhotos);
+      }
       
     } catch (err) {
       console.error('Error processing files:', err);
@@ -85,14 +94,15 @@ function PhotoUpload({
     } finally {
       setUploading(false);
     }
-  };
-
-  const [saving, setSaving] = useState(false);
+  }, [photos, maxPhotos, onPhotosChange, error]);
 
   const savePhotos = async () => {
+    console.log('Saving photos...');
     setSaving(true);
+    
     try {
       const photosToUpload = photos.filter(photo => photo.file);
+      console.log('Photos to upload:', photosToUpload);
       
       for (const photo of photosToUpload) {
         if (!photo.file) continue;
@@ -100,6 +110,8 @@ function PhotoUpload({
         const formData = new FormData();
         formData.append('file', photo.file);
         formData.append('isMain', photo.isMain.toString());
+        
+        console.log('Uploading photo:', photo.id);
         
         const response = await fetch('/api/profile/photos', {
           method: 'POST',
@@ -110,58 +122,35 @@ function PhotoUpload({
         if (!response.ok) {
           let errorMessage = 'Failed to upload photo';
           try {
-            const error = await response.json();
-            errorMessage = error.error || errorMessage;
+            const errorData = await response.json();
+            errorMessage = errorData.error || errorMessage;
           } catch (jsonError) {
-            // If JSON parsing fails, use the response status text
             errorMessage = response.statusText || errorMessage;
           }
           throw new Error(errorMessage);
         }
         
-        let result;
-        try {
-          result = await response.json();
-        } catch (jsonError) {
-          throw new Error('Invalid response from server');
-        }
+        const result = await response.json();
+        console.log('Upload successful:', result);
         
         // Update the photo with the server response
         const updatedPhotos = photos.map(p => 
           p.id === photo.id 
-            ? { ...p, id: result.photo.id, url: result.photo.url, file: undefined }
+            ? { ...result.photo, file: undefined } // Remove the file property after successful upload
             : p
         );
         onPhotosChange(updatedPhotos);
       }
       
-      // Refresh photos from database to get updated data
+      success('Photos Uploaded', 'Your photos have been uploaded successfully!');
       await refreshPhotos();
-      success('Photos Saved!', 'Your photos have been uploaded successfully.');
+      
     } catch (err) {
-      console.error('Error saving photos:', err);
-      error('Save Failed', 'Error saving photos. Please try again.');
+      console.error('Error uploading photos:', err);
+      error('Upload Failed', err instanceof Error ? err.message : 'Error uploading photos. Please try again.');
     } finally {
       setSaving(false);
     }
-  };
-
-  const hasUnsavedPhotos = photos.some(photo => photo.file);
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragOver(false);
-    handleFileSelect(e.dataTransfer.files);
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragOver(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragOver(false);
   };
 
   const removePhoto = async (photoId: string) => {
@@ -178,10 +167,9 @@ function PhotoUpload({
         if (!response.ok) {
           let errorMessage = 'Failed to delete photo';
           try {
-            const error = await response.json();
-            errorMessage = error.error || errorMessage;
+            const errorData = await response.json();
+            errorMessage = errorData.error || errorMessage;
           } catch (jsonError) {
-            // If JSON parsing fails, use the response status text
             errorMessage = response.statusText || errorMessage;
           }
           throw new Error(errorMessage);
@@ -195,14 +183,19 @@ function PhotoUpload({
     
     const updatedPhotos = photos.filter(photo => photo.id !== photoId);
     
-    // If we removed the main photo, make the first remaining photo the main one
-    if (updatedPhotos.length > 0 && !updatedPhotos.some(photo => photo.isMain)) {
+    // If we removed the main photo, make the first remaining photo main
+    if (photoToRemove?.isMain && updatedPhotos.length > 0) {
       updatedPhotos[0].isMain = true;
     }
     
     onPhotosChange(updatedPhotos);
     
-    // If photo was deleted from database, refresh photos from context
+    // Clean up object URL if it was a temporary preview
+    if (photoToRemove?.file) {
+      URL.revokeObjectURL(photoToRemove.url);
+    }
+    
+    // Refresh photos from context if photo was deleted from database
     if (photoToRemove && !photoToRemove.file) {
       await refreshPhotos();
     }
@@ -231,10 +224,9 @@ function PhotoUpload({
         if (!response.ok) {
           let errorMessage = 'Failed to update photo';
           try {
-            const error = await response.json();
-            errorMessage = error.error || errorMessage;
+            const errorData = await response.json();
+            errorMessage = errorData.error || errorMessage;
           } catch (jsonError) {
-            // If JSON parsing fails, use the response status text
             errorMessage = response.statusText || errorMessage;
           }
           throw new Error(errorMessage);
@@ -253,31 +245,36 @@ function PhotoUpload({
     
     onPhotosChange(updatedPhotos);
     
-    // If photo was updated in database, refresh photos from context
+    // Refresh photos from context if photo was updated in database
     if (photoToUpdate && !photoToUpdate.file) {
       await refreshPhotos();
     }
   };
 
-  const updateCaption = (photoId: string, caption: string) => {
-    const updatedPhotos = photos.map(photo => 
-      photo.id === photoId ? { ...photo, caption } : photo
-    );
-    
-    onPhotosChange(updatedPhotos);
-    
-    // Update profile context for database storage
-    if (type === 'gallery') {
-      updateProfile('galleryPhotos', updatedPhotos);
-    }
-  };
-
   const openFileDialog = () => {
+    console.log('Opening file dialog...');
     fileInputRef.current?.click();
   };
 
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    handleFileSelect(e.dataTransfer.files);
+  }, [handleFileSelect]);
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(true);
+  }, []);
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+  }, []);
+
   const mainPhoto = photos.find(photo => photo.isMain);
   const galleryPhotos = photos.filter(photo => !photo.isMain);
+  const hasUnsavedPhotos = photos.some(photo => photo.file);
 
   return (
     <div className="space-y-6">
@@ -288,17 +285,17 @@ function PhotoUpload({
           Profile Photo
         </h3>
         
-        <div className="flex items-center space-x-4">
+        <div className="flex flex-col sm:flex-row items-center space-y-4 sm:space-y-0 sm:space-x-4">
           {/* Main Photo Display */}
-          <div className="relative">
+          <div className="relative flex-shrink-0">
             {mainPhoto ? (
               <div className="relative group">
-                <div className="relative w-32 h-32 rounded-full overflow-hidden border-4 border-white shadow-lg">
+                <div className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full overflow-hidden border-4 border-white shadow-lg">
                   <Image
                     src={mainPhoto.url}
                     alt="Profile"
                     fill
-                    sizes="128px"
+                    sizes="(max-width: 640px) 112px, 128px"
                     className="object-cover"
                     priority={true}
                   />
@@ -318,10 +315,10 @@ function PhotoUpload({
             ) : (
               <div 
                 onClick={openFileDialog}
-                className="w-32 h-32 rounded-full border-2 border-dashed border-gray-300 flex items-center justify-center cursor-pointer hover:border-blue-500 hover:bg-blue-50 transition-colors"
+                className="w-28 h-28 sm:w-32 sm:h-32 rounded-full border-2 border-dashed border-gray-300 flex items-center justify-center cursor-pointer hover:border-blue-500 hover:bg-blue-50 transition-colors"
               >
                 <div className="text-center">
-                  <Camera className="w-8 h-8 text-gray-400 mx-auto mb-1" />
+                  <Camera className="w-6 h-6 sm:w-8 sm:h-8 text-gray-400 mx-auto mb-1" />
                   <p className="text-xs text-gray-500">Add Photo</p>
                 </div>
               </div>
@@ -329,16 +326,17 @@ function PhotoUpload({
           </div>
           
           {/* Upload Button */}
-          <div className="flex-1">
+          <div className="flex-1 w-full sm:w-auto">
             <Button
               onClick={openFileDialog}
               variant="bordered"
               startContent={<Upload className="w-4 h-4" />}
               className="w-full"
+              isDisabled={uploading}
             >
-              {mainPhoto ? 'Change Profile Photo' : 'Upload Profile Photo'}
+              {uploading ? 'Processing...' : mainPhoto ? 'Change Profile Photo' : 'Upload Profile Photo'}
             </Button>
-            <p className="text-xs text-gray-500 mt-1">
+            <p className="text-xs sm:text-sm text-gray-500 mt-1 text-center sm:text-left">
               Recommended: Square image, at least 400x400px
             </p>
           </div>
@@ -353,7 +351,7 @@ function PhotoUpload({
         </h3>
         
         {/* Gallery Grid */}
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
           {/* Existing Photos */}
           {galleryPhotos.map((photo) => (
             <div key={photo.id} className="relative group aspect-square">
@@ -362,8 +360,8 @@ function PhotoUpload({
                   src={photo.url}
                   alt="Gallery"
                   fill
-                  sizes="(max-width: 768px) 50vw, 33vw"
-                  className="object-cover"
+                  sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, 25vw"
+                  className="object-cover transition-transform duration-200 group-hover:scale-105"
                   loading="lazy"
                 />
               </div>
@@ -374,7 +372,7 @@ function PhotoUpload({
                     className="p-2 bg-yellow-500 text-white rounded-full hover:bg-yellow-600 transition-colors"
                     title="Set as main photo"
                   >
-                    <Star className="w-4 h-4" />
+                    <Star className="w-3 h-3 sm:w-4 sm:h-4" />
                   </button>
                 )}
                 <button
@@ -382,7 +380,7 @@ function PhotoUpload({
                   className="p-2 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
                   title="Remove photo"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-3 h-3 sm:w-4 sm:h-4" />
                 </button>
               </div>
             </div>
@@ -401,10 +399,10 @@ function PhotoUpload({
                   : 'border-gray-300 hover:border-blue-500 hover:bg-blue-50'
               }`}
             >
-              <div className="text-center">
-                <Upload className="w-8 h-8 text-gray-400 mx-auto mb-2" />
-                <p className="text-sm text-gray-500">Add Photo</p>
-                <p className="text-xs text-gray-400">Drag & drop or click</p>
+              <div className="text-center p-2">
+                <Upload className="w-6 h-6 sm:w-8 sm:h-8 text-gray-400 mx-auto mb-1 sm:mb-2" />
+                <p className="text-xs sm:text-sm text-gray-500">Add Photo</p>
+                <p className="text-xs text-gray-400 hidden sm:block">Drag & drop or click</p>
               </div>
             </div>
           )}
@@ -436,11 +434,12 @@ function PhotoUpload({
         type="file"
         accept="image/*"
         multiple
-        onChange={(e) => handleFileSelect(e.target.files)}
+        onChange={(e) => {
+          console.log('File input changed:', e.target.files);
+          handleFileSelect(e.target.files);
+        }}
         className="hidden"
       />
     </div>
   );
 }
-
-export default memo(PhotoUpload);

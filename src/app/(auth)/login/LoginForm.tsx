@@ -8,11 +8,13 @@ import { loginSchema, LoginSchema } from "@/lib/schemas/LoginSchema";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
+import { useToast } from "@/contexts/ToastContext";
 
 const LoginForm = () => {
   const [isVisible, setIsVisible] = React.useState(false);
   const [error, setError] = React.useState<string>('');
   const toggleVisibility = () => setIsVisible(!isVisible);
+  const { success, error: showError } = useToast();
 
   const {
     register,
@@ -57,8 +59,11 @@ const LoginForm = () => {
         }
       } else {
         console.log('Login successful');
+        success('Login Successful', 'Welcome back! You have been successfully logged in.');
         // Redirect to dashboard or home page
-        window.location.href = '/';
+        setTimeout(() => {
+          window.location.href = '/';
+        }, 1500);
       }
     } catch (error) {
       console.error('Login error:', error);
@@ -68,40 +73,41 @@ const LoginForm = () => {
 
   return (
     <Card className="backdrop-blur-md bg-white/80 border border-white/20 shadow-xl">
-      <CardBody className="p-4 sm:p-6 lg:p-8">
+      <CardBody className="p-6 sm:p-8">
         <div className="text-center mb-6 sm:mb-8">
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 mb-2">Welcome Back, Hero</h1>
-          <p className="text-sm sm:text-base text-slate-600">Sign in to reconnect with your fellow service members</p>
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-slate-800 mb-3 sm:mb-2 leading-tight">Welcome Back, Hero</h1>
+          <p className="text-sm sm:text-base text-slate-600 px-2">Sign in to reconnect with your fellow service members</p>
         </div>
         
         {error && (
-          <div className="mb-4 sm:mb-6 p-3 sm:p-4 bg-red-50 border border-red-200 rounded-lg">
+          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
             <div className="flex items-center">
               <div className="flex-shrink-0">
-                <svg className="h-4 w-4 sm:h-5 sm:w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+                <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
                   <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
                 </svg>
               </div>
-              <div className="ml-2 sm:ml-3">
-                <p className="text-xs sm:text-sm font-medium text-red-800">{error}</p>
+              <div className="ml-3">
+                <p className="text-sm font-medium text-red-800">{error}</p>
               </div>
             </div>
           </div>
         )}
         
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 sm:space-y-6">
-          <div className="space-y-3 sm:space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 sm:space-y-8">
+          <div className="space-y-4 sm:space-y-6">
             <Input
               label="Email Address"
               placeholder="Enter your email"
               variant="bordered"
+              size="lg"
               startContent={
-                <HiEnvelope className="text-slate-400 pointer-events-none flex-shrink-0" />
+                <HiEnvelope className="text-slate-400 pointer-events-none flex-shrink-0 w-5 h-5" />
               }
               classNames={{
-                input: "text-slate-700",
-                inputWrapper: "border-slate-200 hover:border-green-300 focus-within:border-green-700 bg-white/50",
-                label: "text-slate-600 font-medium",
+                input: "text-slate-900 text-base touch-manipulation",
+                inputWrapper: "border-slate-200 hover:border-pink-300 focus-within:border-pink-600 bg-white/80 min-h-[56px]",
+                label: "text-slate-600 font-medium text-sm sm:text-base",
               }}
               {...register("email")}
               isInvalid={!!errors.email}
@@ -112,27 +118,28 @@ const LoginForm = () => {
               label="Password"
               placeholder="Enter your password"
               variant="bordered"
+              size="lg"
               type={isVisible ? "text" : "password"}
               startContent={
-                <HiLockClosed className="text-slate-400 pointer-events-none flex-shrink-0" />
+                <HiLockClosed className="text-slate-400 pointer-events-none flex-shrink-0 w-5 h-5" />
               }
               endContent={
                 <button
-                  className="focus:outline-none"
+                  className="focus:outline-none touch-manipulation min-w-[44px] min-h-[44px] flex items-center justify-center"
                   type="button"
                   onClick={toggleVisibility}
                 >
                   {isVisible ? (
-                    <HiEyeSlash className="text-slate-400 pointer-events-none" />
+                    <HiEyeSlash className="text-slate-400 pointer-events-none w-5 h-5" />
                   ) : (
-                    <HiEye className="text-slate-400 pointer-events-none" />
+                    <HiEye className="text-slate-400 pointer-events-none w-5 h-5" />
                   )}
                 </button>
               }
               classNames={{
-                input: "text-slate-700",
-                inputWrapper: "border-slate-200 hover:border-green-300 focus-within:border-green-700 bg-white/50",
-                label: "text-slate-600 font-medium",
+                input: "text-slate-900 text-base touch-manipulation",
+                inputWrapper: "border-slate-200 hover:border-pink-300 focus-within:border-pink-600 bg-white/80 min-h-[56px]",
+                label: "text-slate-600 font-medium text-sm sm:text-base",
               }}
               {...register("password")}
               isInvalid={!!errors.password}
@@ -143,7 +150,7 @@ const LoginForm = () => {
           <div className="flex justify-end">
             <Link
               href="/forgot-password"
-              className="text-sm text-green-700 hover:text-green-800 font-medium transition-colors duration-300"
+              className="text-sm sm:text-base text-pink-600 hover:text-pink-700 font-medium transition-colors duration-300 touch-manipulation py-2 px-1"
             >
               Forgot password?
             </Link>
@@ -151,28 +158,28 @@ const LoginForm = () => {
           
           <Button
             type="submit"
-            className="w-full bg-gradient-to-r from-green-700 to-yellow-600 text-white font-semibold py-2 sm:py-3 rounded-xl hover:shadow-lg hover:scale-[1.02] transition-all duration-300"
+            className="w-full bg-gradient-to-r from-pink-600 to-red-600 text-white font-semibold py-4 sm:py-3 rounded-xl hover:shadow-lg hover:scale-[1.02] transition-all duration-300 touch-manipulation min-h-[56px] text-base sm:text-lg"
             isDisabled={!isValid}
             isLoading={isSubmitting}
-            size="md"
+            size="lg"
           >
             {isSubmitting ? "Signing In..." : "Sign In"}
           </Button>
         </form>
         
         {/* Divider */}
-        <div className="flex items-center my-4 sm:my-6">
+        <div className="flex items-center my-6 sm:my-8">
           <div className="flex-1 border-t border-slate-200"></div>
-          <span className="px-3 sm:px-4 text-xs sm:text-sm text-slate-500 font-medium">OR</span>
+          <span className="px-4 text-sm sm:text-base text-slate-500 font-medium">OR</span>
           <div className="flex-1 border-t border-slate-200"></div>
         </div>
         
         {/* Google Sign In */}
         <Button
           onClick={() => signIn('google', { callbackUrl: '/' })}
-          className="w-full bg-white border border-slate-200 text-slate-700 font-semibold py-2 sm:py-3 rounded-xl hover:bg-slate-50 hover:shadow-lg hover:scale-[1.02] transition-all duration-300"
-          startContent={<FaGoogle className="text-red-500 w-4 h-4 sm:w-5 sm:h-5" />}
-          size="md"
+          className="w-full bg-white border border-slate-200 text-slate-700 font-semibold py-4 sm:py-3 rounded-xl hover:bg-slate-50 hover:shadow-lg hover:scale-[1.02] transition-all duration-300 touch-manipulation min-h-[56px] text-base sm:text-lg"
+          startContent={<FaGoogle className="text-red-500 w-5 h-5" />}
+          size="lg"
         >
           Continue with Google
         </Button>

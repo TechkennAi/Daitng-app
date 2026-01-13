@@ -10,14 +10,17 @@
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.10.0",
+    "@googlemaps/js-api-loader": "^2.0.1",
     "@heroicons/react": "^2.2.0",
     "@heroui/button": "^2.2.24",
     "@heroui/react": "^2.6.11",
     "@hookform/resolvers": "^5.2.1",
+    "@paystack/inline-js": "^2.22.7",
     "@prisma/client": "^6.14.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/nodemailer": "^7.0.1",
+    "@zegocloud/zego-uikit-prebuilt": "^2.17.0",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.2",
     "date-fns": "^4.1.0",
@@ -30,6 +33,7 @@
     "next-auth": "^5.0.0-beta.29",
     "node-fetch": "^3.3.2",
     "nodemailer": "^6.10.1",
+    "paystack": "^2.0.1",
     "pusher": "^5.2.0",
     "pusher-js": "^8.4.0",
     "react": "19.1.0",
@@ -37,6 +41,7 @@
     "react-hook-form": "^7.62.0",
     "react-hot-toast": "^2.6.0",
     "react-icons": "^5.5.0",
+    "sharp": "^0.34.5",
     "zod": "^4.0.17"
   },
   "devDependencies": {

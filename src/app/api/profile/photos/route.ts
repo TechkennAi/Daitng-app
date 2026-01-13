@@ -128,13 +128,7 @@ export async function POST(request: NextRequest) {
       console.log('✅ Profile created successfully:', profile.id);
     }
 
-    // Check photo limit (max 6 photos)
-    if (profile.photos.length >= 6) {
-      return NextResponse.json(
-        { error: 'Maximum of 6 photos allowed' },
-        { status: 400 }
-      );
-    }
+
 
     // Create uploads directory if it doesn't exist
     const uploadsDir = join(process.cwd(), 'public', 'uploads', 'profiles');

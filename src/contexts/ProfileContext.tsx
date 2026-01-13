@@ -82,9 +82,6 @@ interface ProfileContextType {
 
 const ProfileContext = createContext<ProfileContextType | undefined>(undefined);
 
-const STORAGE_KEY = 'profile_data';
-const LAST_SAVED_KEY = 'profile_last_saved';
-
 export function ProfileProvider({ children }: { children: ReactNode }) {
 
   const { data: session, status } = useSession();
@@ -203,12 +200,6 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
             setOriginalProfile(mappedProfile);
             setHasUnsavedChanges(false);
             
-            // Update localStorage with fresh data from database
-            if (typeof window !== 'undefined') {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(mappedProfile));
-              localStorage.setItem(LAST_SAVED_KEY, new Date().toISOString());
-            }
-            
             console.log('Loaded profile from database:', {
               profileCompleted: mappedProfile.profileCompleted,
               hasRequiredFields: !!(mappedProfile.firstName || session.user.name) && !!mappedProfile.age && !!mappedProfile.location && !!mappedProfile.bio
@@ -217,46 +208,29 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
             return;
           } else if (response.status === 401) {
             console.log('User not authenticated for profile');
+            // For unauthenticated users, set empty profile
+            setProfile(null);
+            setOriginalProfile(null);
+            setHasUnsavedChanges(false);
           } else {
             console.error('Error loading profile from database:', response.status, response.statusText);
+            // On database error, set empty profile
+            setProfile(null);
+            setOriginalProfile(null);
+            setHasUnsavedChanges(false);
           }
         } catch (error) {
           console.error('Error fetching profile from database:', error);
+          // On network error, set empty profile
+          setProfile(null);
+          setOriginalProfile(null);
+          setHasUnsavedChanges(false);
         }
-      }
-      
-      // Fallback: try localStorage for unauthenticated users or if database fails
-      let savedProfile = null;
-      if (typeof window !== 'undefined') {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          try {
-            savedProfile = JSON.parse(saved);
-          } catch (e) {
-            console.error('Error parsing saved profile:', e);
-          }
-        }
-      }
-      
-      // If no saved profile, use hardcoded data
-      const profileToUse = savedProfile || {
-        ...profileData,
-        photos: [],
-        interests: interestsData,
-        personalityTraits: personalityTraitsData,
-        lifestyle: lifestyleData,
-        militaryProfile: militaryProfileData,
-        preferences: preferencesData
-      };
-      
-      setProfile(profileToUse);
-      setOriginalProfile(profileToUse);
-      setHasUnsavedChanges(false);
-      
-      // Store in localStorage if it wasn't already there
-      if (!savedProfile && typeof window !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(profileToUse));
-        localStorage.setItem(LAST_SAVED_KEY, new Date().toISOString());
+      } else {
+        // No authenticated user, set empty profile
+        setProfile(null);
+        setOriginalProfile(null);
+        setHasUnsavedChanges(false);
       }
       
     } catch (error) {
@@ -266,45 +240,11 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     }
   };
   
-  const loadHardcodedProfile = async () => {
-    try {
-      setLoading(true);
-      
-      // Combine all hardcoded data into a complete profile
-      const completeProfile: ProfileData = {
-        ...profileData,
-        photos: photosData,
-        interests: interestsData,
-        personalityTraits: personalityTraitsData,
-        lifestyle: lifestyleData,
-        militaryProfile: militaryProfileData,
-        preferences: preferencesData
-      };
-      
-      setProfile(completeProfile);
-      setOriginalProfile(completeProfile);
-      setHasUnsavedChanges(false);
-      
-      // Update localStorage
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(completeProfile));
-      }
-    } catch (error) {
-      console.error('Error loading hardcoded profile:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
-  // Load profile from localStorage on mount
+
+  // Initialize component
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      // Load last saved timestamp if available
-      const lastSavedStr = localStorage.getItem(LAST_SAVED_KEY);
-      if (lastSavedStr) {
-        setLastSaved(new Date(lastSavedStr));
-      }
-    }
+    // Component initialization
   }, []);
 
   // Load profile data (check localStorage first, then fallback to hardcoded)
@@ -316,16 +256,11 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     }
   }, [initialized, status, session]);
 
-  // Save to localStorage whenever profile changes
+  // Track unsaved changes
   useEffect(() => {
-    if (profile && typeof window !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
-      
-      // Check if there are unsaved changes
-      if (originalProfile) {
-        const hasChanges = JSON.stringify(profile) !== JSON.stringify(originalProfile);
-        setHasUnsavedChanges(hasChanges);
-      }
+    if (profile && originalProfile) {
+      const hasChanges = JSON.stringify(profile) !== JSON.stringify(originalProfile);
+      setHasUnsavedChanges(hasChanges);
     }
   }, [profile, originalProfile]);
 
@@ -352,23 +287,102 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     }
 
     try {
-      // Simulate saving by just updating local state and localStorage
-      // No API calls since we're using hardcoded data
-      
-      setOriginalProfile(profile);
-      setHasUnsavedChanges(false);
-      const now = new Date();
-      setLastSaved(now);
-      
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
-        localStorage.setItem(LAST_SAVED_KEY, now.toISOString());
+      // If user is authenticated, save to database
+      if (session?.user?.id) {
+        console.log('Saving profile to database...');
+        
+        // Save basic profile data
+        const basicProfileData = {
+          bio: profile.bio,
+          age: profile.age,
+          location: profile.location,
+          height: profile.height,
+          relationshipGoals: profile.relationshipGoals,
+        };
+
+        const response = await fetch('/api/profile', {
+          method: 'PUT',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(basicProfileData),
+        });
+
+        if (!response.ok) {
+          throw new Error(`Failed to save profile: ${response.statusText}`);
+        }
+
+        // Save military profile if it exists
+        if (profile.militaryProfile) {
+          const militaryResponse = await fetch('/api/profile/military', {
+            method: 'PUT',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(profile.militaryProfile),
+          });
+
+          if (!militaryResponse.ok) {
+            console.warn('Failed to save military profile:', militaryResponse.statusText);
+          }
+        }
+
+        // Save interests if they exist
+        if (profile.interests && profile.interests.length > 0) {
+          // Transform interests to match API schema
+          const interestsData = profile.interests.map(interest => ({
+            name: typeof interest === 'string' ? interest : interest.name,
+            category: typeof interest === 'string' ? 'General' : (interest.category || 'General')
+          }));
+
+          const interestsResponse = await fetch('/api/profile/interests', {
+            method: 'PUT',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ interests: interestsData }),
+          });
+
+          if (!interestsResponse.ok) {
+            console.warn('Failed to save interests:', interestsResponse.statusText);
+          }
+        }
+
+        // Save lifestyle if it exists
+        if (profile.lifestyle) {
+          const lifestyleResponse = await fetch('/api/profile/lifestyle', {
+            method: 'PUT',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(profile.lifestyle),
+          });
+
+          if (!lifestyleResponse.ok) {
+            console.warn('Failed to save lifestyle:', lifestyleResponse.statusText);
+          }
+        }
+
+        console.log('Profile saved to database successfully');
+        
+        // Update state only after successful database save
+        setOriginalProfile(profile);
+        setHasUnsavedChanges(false);
+        const now = new Date();
+        setLastSaved(now);
+        
+        return true;
+      } else {
+        // User not authenticated, cannot save to database
+        console.warn('Cannot save profile: User not authenticated');
+        return false;
       }
-
-
-      return true;
     } catch (error) {
-      console.error('Error saving profile locally:', error);
+      console.error('Error saving profile:', error);
       return false;
     }
   };

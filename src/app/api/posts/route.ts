@@ -35,9 +35,18 @@ export async function GET(request: NextRequest) {
             }
           }
         },
+        postLikes: {
+          where: {
+            userId: session.user.id
+          },
+          select: {
+            userId: true
+          }
+        },
         _count: {
           select: {
-            comments: true
+            comments: true,
+            postLikes: true
           }
         }
       },
@@ -51,6 +60,8 @@ export async function GET(request: NextRequest) {
     const formattedPosts = posts.map(post => ({
       ...post,
       comments: post._count.comments,
+      likes: post._count.postLikes,
+      isLiked: post.postLikes.length > 0,
       user: {
         ...post.user,
         avatar: post.user.profile?.photos?.[0]?.url || null
@@ -72,16 +83,51 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { content, imageUrl } = await request.json();
+    const formData = await request.formData();
+    const content = formData.get('content') as string;
+    const imageFile = formData.get('image') as File | null;
 
     if (!content?.trim()) {
       return NextResponse.json({ error: 'Content is required' }, { status: 400 });
     }
 
+    let imageUrl = null;
+
+    // Handle image upload if provided
+    if (imageFile && imageFile.size > 0) {
+      try {
+        const bytes = await imageFile.arrayBuffer();
+        const buffer = Buffer.from(bytes);
+
+        // Generate unique filename
+        const fileExtension = imageFile.name.split('.').pop() || 'jpg';
+        const fileName = `post_${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExtension}`;
+        const filePath = `public/uploads/${fileName}`;
+
+        // Ensure uploads directory exists
+        const { writeFile, mkdir } = await import('fs/promises');
+        const { join } = await import('path');
+        const uploadsDir = join(process.cwd(), 'public/uploads');
+        
+        try {
+          await mkdir(uploadsDir, { recursive: true });
+        } catch (err) {
+          // Directory might already exist
+        }
+
+        // Save file
+        await writeFile(join(process.cwd(), filePath), buffer);
+        imageUrl = `/uploads/${fileName}`;
+      } catch (uploadError) {
+        console.error('Error uploading image:', uploadError);
+        // Continue without image if upload fails
+      }
+    }
+
     const post = await prisma.post.create({
       data: {
         content: content.trim(),
-        imageUrl: imageUrl || null,
+        imageUrl,
         userId: session.user.id
       },
       include: {
@@ -111,6 +157,8 @@ export async function POST(request: NextRequest) {
     const formattedPost = {
       ...post,
       comments: post._count.comments,
+      likes: post._count.postLikes,
+      isLiked: false,
       user: {
         ...post.user,
         avatar: post.user.profile?.photos?.[0]?.url || null

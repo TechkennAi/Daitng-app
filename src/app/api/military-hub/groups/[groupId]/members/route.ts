@@ -41,11 +41,26 @@ export async function GET(
 
     // Check if user has access (public group or member)
     const user = await prisma.user.findUnique({
-      where: { email: session.user.email }
+      where: { email: session.user.email },
+      include: { subscription: true, paystackSubscription: true }
     });
 
     if (!user) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
+    const now = new Date();
+    const isProActive = user.subscription
+      ? user.subscription.isActive &&
+        user.subscription.status === 'active' &&
+        new Date(user.subscription.endDate) > now
+      : user.paystackSubscription
+        ? user.paystackSubscription.status === 'active' &&
+          new Date(user.paystackSubscription.currentPeriodEnd) > now
+        : false;
+
+    if (!isProActive) {
+      return NextResponse.json({ error: 'Pro subscription required' }, { status: 403 });
     }
 
     const isMember = group.members.some(member => member.userId === user.id);
@@ -88,11 +103,26 @@ export async function POST(
 
     // Get user
     const user = await prisma.user.findUnique({
-      where: { email: session.user.email }
+      where: { email: session.user.email },
+      include: { subscription: true, paystackSubscription: true }
     });
 
     if (!user) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
+    const now = new Date();
+    const isProActive = user.subscription
+      ? user.subscription.isActive &&
+        user.subscription.status === 'active' &&
+        new Date(user.subscription.endDate) > now
+      : user.paystackSubscription
+        ? user.paystackSubscription.status === 'active' &&
+          new Date(user.paystackSubscription.currentPeriodEnd) > now
+        : false;
+
+    if (!isProActive) {
+      return NextResponse.json({ error: 'Pro subscription required' }, { status: 403 });
     }
 
     // Check if already a member
@@ -156,11 +186,26 @@ export async function DELETE(
 
     // Get user
     const user = await prisma.user.findUnique({
-      where: { email: session.user.email }
+      where: { email: session.user.email },
+      include: { subscription: true, paystackSubscription: true }
     });
 
     if (!user) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
+    const now = new Date();
+    const isProActive = user.subscription
+      ? user.subscription.isActive &&
+        user.subscription.status === 'active' &&
+        new Date(user.subscription.endDate) > now
+      : user.paystackSubscription
+        ? user.paystackSubscription.status === 'active' &&
+          new Date(user.paystackSubscription.currentPeriodEnd) > now
+        : false;
+
+    if (!isProActive) {
+      return NextResponse.json({ error: 'Pro subscription required' }, { status: 403 });
     }
 
     // Check if user is a member

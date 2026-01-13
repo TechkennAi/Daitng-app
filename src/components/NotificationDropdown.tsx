@@ -81,11 +81,19 @@ export default function NotificationDropdown({ unreadCount, onUnreadCountChange,
   const getNotificationIcon = (type: string) => {
     switch (type) {
       case 'like':
+      case 'comment_like':
         return '❤️';
+      case 'comment':
+      case 'comment_reply':
+        return '💬';
       case 'match':
         return '🎉';
       case 'message':
         return '💬';
+      case 'payment_success':
+        return '💳';
+      case 'subscription':
+        return '⭐';
       default:
         return '🔔';
     }
@@ -155,12 +163,16 @@ export default function NotificationDropdown({ unreadCount, onUnreadCountChange,
           </DropdownItem>
         ) : (
           notifications.map((notification) => {
-            // Extract senderId from data field
+            // Extract senderId and postId from data field
             let senderId = notification.senderId;
-            if (!senderId && notification.data) {
+            let postId: string | undefined;
+            let postType: string | undefined;
+            if (notification.data) {
               try {
                 const parsedData = JSON.parse(notification.data);
-                senderId = parsedData.senderId;
+                senderId = senderId || parsedData.senderId;
+                postId = parsedData.postId;
+                postType = parsedData.postType;
               } catch (error) {
                 console.error('Error parsing notification data:', error);
               }
@@ -172,47 +184,62 @@ export default function NotificationDropdown({ unreadCount, onUnreadCountChange,
                 className={`py-3 ${!notification.read ? 'bg-blue-50' : ''}`}
                 textValue={notification.title}
               >
-                {senderId && senderId.length > 10 ? (
-                <Link 
-                  href={`/public-profile/${senderId}`}
-                  className="flex items-start gap-3 cursor-pointer w-full hover:bg-gray-50 transition-colors"
-                  onClick={() => {
-                    if (!notification.read) {
-                      markAsRead(notification.id);
+                {(() => {
+                  const getNotificationLink = () => {
+                    // Prefer deep-linking to the specific post when available
+                    const commentTypes = ['comment', 'comment_reply', 'comment_like'];
+                    const likeTypes = ['like'];
+
+                    if ((likeTypes.includes(notification.type) || commentTypes.includes(notification.type)) && postId) {
+                      if (postType === 'group_post') {
+                        return `/military-hub/posts/${postId}`;
+                      }
+                      return `/posts/${postId}`;
                     }
-                  }}
-                >
-                  <span className="text-2xl">{getNotificationIcon(notification.type)}</span>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-medium text-sm">{notification.title}</h4>
-                      {!notification.read && (
-                        <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
-                      )}
+                    if (notification.type === 'message') {
+                      return '/messages';
+                    } else if (notification.type === 'like' || notification.type === 'match') {
+                      return senderId && senderId.length > 10 ? `/public-profile/${senderId}` : '/matches';
+                    } else if (senderId && senderId.length > 10) {
+                      return `/public-profile/${senderId}`;
+                    }
+                    return null;
+                  };
+                  
+                  const linkHref = getNotificationLink();
+                  
+                  const content = (
+                    <div className="flex items-start gap-3 w-full">
+                      <span className="text-2xl">{getNotificationIcon(notification.type)}</span>
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-medium text-sm">{notification.title}</h4>
+                          {!notification.read && (
+                            <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
+                          )}
+                        </div>
+                        <p className="text-gray-600 text-sm mt-1">{notification.message}</p>
+                        <p className="text-gray-400 text-xs mt-1">
+                          {formatDistanceToNow(new Date(notification.createdAt), { addSuffix: true })}
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-gray-600 text-sm mt-1">{notification.message}</p>
-                    <p className="text-gray-400 text-xs mt-1">
-                      {formatDistanceToNow(new Date(notification.createdAt), { addSuffix: true })}
-                    </p>
-                  </div>
-                </Link>
-              ) : (
-                <div className="flex items-start gap-3 w-full">
-                  <span className="text-2xl">{getNotificationIcon(notification.type)}</span>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-medium text-sm">{notification.title}</h4>
-                      {!notification.read && (
-                        <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
-                      )}
-                    </div>
-                    <p className="text-gray-600 text-sm mt-1">{notification.message}</p>
-                    <p className="text-gray-400 text-xs mt-1">
-                      {formatDistanceToNow(new Date(notification.createdAt), { addSuffix: true })}
-                    </p>
-                  </div>
-                </div>
-              )}
+                  );
+                  
+                  return linkHref ? (
+                    <Link 
+                      href={linkHref}
+                      className="cursor-pointer w-full hover:bg-gray-50 transition-colors"
+                      onClick={() => {
+                        if (!notification.read) {
+                          markAsRead(notification.id);
+                        }
+                      }}
+                    >
+                      {content}
+                    </Link>
+                  ) : content;
+                })()}
               </DropdownItem>
             );
           })

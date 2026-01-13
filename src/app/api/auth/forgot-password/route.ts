@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
 import { sendEmail, generateOTP, generatePasswordResetEmail } from '@/lib/email';
 import { z } from 'zod';
 import crypto from 'crypto';
-
-const prisma = new PrismaClient();
 
 // Validation schema
 const forgotPasswordSchema = z.object({
@@ -80,7 +78,7 @@ export async function POST(request: NextRequest) {
     // Send email
     const emailResult = await sendEmail({
       to: email,
-      subject: 'Password Reset Code - African Uniform Dating',
+      subject: 'Account Security - African Uniform Dating',
       html: emailContent.html,
       text: emailContent.text
     });

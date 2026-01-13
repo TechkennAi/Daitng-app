@@ -10,6 +10,29 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    const proUser = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      include: { subscription: true, paystackSubscription: true },
+    });
+
+    if (!proUser) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
+    const now = new Date();
+    const isProActive = proUser.subscription
+      ? proUser.subscription.isActive &&
+        proUser.subscription.status === 'active' &&
+        new Date(proUser.subscription.endDate) > now
+      : proUser.paystackSubscription
+        ? proUser.paystackSubscription.status === 'active' &&
+          new Date(proUser.paystackSubscription.currentPeriodEnd) > now
+        : false;
+
+    if (!isProActive) {
+      return NextResponse.json({ error: 'Pro subscription required' }, { status: 403 });
+    }
+
     const { searchParams } = new URL(request.url);
     const myGroups = searchParams.get('my') === 'true';
     const branch = searchParams.get('branch');

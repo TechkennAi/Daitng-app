@@ -80,7 +80,20 @@ export async function GET(request: NextRequest) {
           }
         },
         lifestyle: true,
-        preferences: true
+        preferences: true,
+        user: {
+          include: {
+            _count: {
+              select: {
+                matches: true,
+                matchedBy: true,
+                conversations1: true,
+                conversations2: true,
+                sentLikes: true
+              }
+            }
+          }
+        }
       }
     });
 
@@ -96,22 +109,73 @@ export async function GET(request: NextRequest) {
           interests: true,
           personalityTraits: true,
           lifestyle: true,
-          preferences: true
+          preferences: true,
+          user: {
+            include: {
+              _count: {
+                select: {
+                  matches: true,
+                  matchedBy: true,
+                  conversations1: true,
+                  conversations2: true
+                }
+              }
+            }
+          }
         }
       });
       
+      // Calculate match and connection statistics for new profile
+      const matchCount = (newProfile?.user?._count?.matches || 0) + (newProfile?.user?._count?.matchedBy || 0);
+      const connectionCount = (newProfile?.user?._count?.conversations1 || 0) + (newProfile?.user?._count?.conversations2 || 0);
+      
+      const newProfileWithStats = {
+        ...newProfile,
+        matches: matchCount,
+        connections: connectionCount,
+        likesSent: 0,
+        messagesToday: 0
+      };
+      
       // Cache the new profile
       profileCache.set(cacheKey, {
-        data: newProfile,
+        data: newProfileWithStats,
         timestamp: Date.now()
       });
       
-      return NextResponse.json(newProfile);
+      return NextResponse.json(newProfileWithStats);
     }
+
+    // Calculate match and connection statistics
+    const matchCount = (fullProfile?.user?._count?.matches || 0) + (fullProfile?.user?._count?.matchedBy || 0);
+    const connectionCount = (fullProfile?.user?._count?.conversations1 || 0) + (fullProfile?.user?._count?.conversations2 || 0);
+    const likesSentCount = fullProfile?.user?._count?.sentLikes || 0;
+
+    // Get messages count for today
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    
+    const messagesTodayCount = await prisma.message.count({
+      where: {
+        senderId: session.user.id,
+        createdAt: {
+          gte: startOfToday
+        }
+      }
+    });
+    
+    // Add calculated stats to profile data
+    const profileWithStats = {
+      ...fullProfile,
+      matches: matchCount,
+      connections: connectionCount,
+      likesSent: likesSentCount,
+      messagesToday: messagesTodayCount
+    };
 
     // Cache the profile data
     profileCache.set(cacheKey, {
-      data: fullProfile,
+      data: profileWithStats,
       timestamp: Date.now()
     });
 
@@ -121,7 +185,7 @@ export async function GET(request: NextRequest) {
       profileCache.delete(oldestKey);
     }
 
-    return NextResponse.json(fullProfile);
+    return NextResponse.json(profileWithStats);
   } catch (error) {
     console.error('Error fetching profile:', error);
     return NextResponse.json(

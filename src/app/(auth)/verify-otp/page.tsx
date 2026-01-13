@@ -152,16 +152,19 @@ export default function VerifyOtpPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 px-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-50 via-rose-50 to-red-50 px-4">
       <div className="w-full max-w-md">
         <Card className="shadow-xl">
           <CardHeader className="flex flex-col items-center pb-6">
-            <div className="text-4xl mb-4">📧</div>
+            <div className="text-4xl mb-4">💌</div>
             <h1 className="text-2xl font-bold text-gray-900">Verify Your Email</h1>
             <p className="text-gray-600 text-center mt-2">
               We've sent a 6-digit code to
             </p>
-            <p className="text-blue-600 font-medium">{email}</p>
+            <p className="text-pink-600 font-medium">{email}</p>
+            <p className="text-gray-500 text-center mt-1 text-sm">
+              If you can't find it, check your Spam/Junk folder. In Gmail, also check the Promotions tab.
+            </p>
           </CardHeader>
           
           <CardBody className="pt-0">
@@ -207,9 +210,8 @@ export default function VerifyOtpPage() {
               
               <Button
                 type="submit"
-                color="primary"
                 size="lg"
-                className="w-full"
+                className="w-full bg-gradient-to-r from-pink-600 to-red-600 text-white font-semibold py-3 rounded-xl hover:shadow-lg hover:scale-[1.02] transition-all duration-300"
                 isLoading={isLoading}
                 disabled={isLoading}
               >
@@ -221,11 +223,14 @@ export default function VerifyOtpPage() {
               <p className="text-gray-600 mb-2">
                 Didn't receive the code?
               </p>
+              <p className="text-gray-500 text-sm mb-2">
+                Please check your Spam/Junk folder. On Gmail, look under the Promotions tab.
+              </p>
               
               {canResend ? (
                 <Button
                   variant="light"
-                  color="primary"
+                  className="text-pink-600 hover:text-pink-700"
                   onClick={handleResendOtp}
                   disabled={isLoading}
                 >
@@ -241,7 +246,7 @@ export default function VerifyOtpPage() {
             <div className="mt-4 text-center">
               <Link 
                 href="/forgot-password" 
-                className="text-blue-600 hover:text-blue-500 font-medium"
+                className="text-pink-600 hover:text-pink-700 font-medium"
               >
                 ← Back to forgot password
               </Link>

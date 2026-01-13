@@ -1,7 +1,7 @@
 "use client";
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useSession } from 'next-auth/react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import Sidebar from './Sidebar';
 
 import { useProfile } from '@/contexts/ProfileContext';
@@ -11,13 +11,48 @@ interface AuthenticatedLayoutProps {
 }
 
 export default function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const pathname = usePathname();
+  const router = useRouter();
   const { updateProfile, saveProfile } = useProfile();
   
+  // Define public routes that don't require authentication
+  const publicRoutes = [
+    '/',
+    '/about',
+    '/safety',
+    '/success-stories',
+    '/help',
+    '/contact',
+    '/terms',
+    '/privacy',
+    '/login',
+    '/register',
+    '/forgot-password',
+    '/reset-password',
+    '/verify-otp',
+    '/admin/login',
+    '/admin/dashboard'
+  ];
+  
+  // Check if current route is public
+  const isPublicRoute = publicRoutes.some(route => 
+    pathname === route
+  ) || pathname.startsWith('/(auth)');
+  
   // Don't show sidebar on login/register pages
-  const isAuthPage = pathname === '/login' || pathname === '/register';
-  const showSidebar = session && !isAuthPage;
+  const isAuthPage = pathname === '/login' || pathname === '/register' || pathname.startsWith('/(auth)') || pathname === '/forgot-password' || pathname === '/reset-password' || pathname === '/verify-otp';
+  const isAdminPage = pathname.startsWith('/admin');
+  const showSidebar = session && !isAuthPage && !isAdminPage;
+  
+  // Redirect unauthenticated users away from protected routes
+  useEffect(() => {
+    if (status === 'loading') return; // Still loading
+    
+    if (!session && !isPublicRoute) {
+      router.push('/login');
+    }
+  }, [session, status, pathname, isPublicRoute, router]);
 
   const handleProfileComplete = async (profileData: any) => {
     try {
@@ -67,15 +102,15 @@ export default function AuthenticatedLayout({ children }: AuthenticatedLayoutPro
 
   return (
     <div className="flex min-h-screen">
-      {/* Sidebar - only show for authenticated users on non-auth pages and on desktop */}
+      {/* Sidebar - only show for authenticated users on non-auth pages and hidden on small screens */}
       {showSidebar && (
-        <div className="hidden md:block fixed left-0 top-16 h-[calc(100vh-4rem)] z-30">
+        <div className="fixed left-0 top-[52px] sm:top-[60px] h-[calc(100vh-52px)] sm:h-[calc(100vh-60px)] z-30 hidden md:block">
           <Sidebar />
         </div>
       )}
       
       {/* Main Content */}
-      <main className={`flex-1 min-h-[calc(100vh-4rem)] pt-16 transition-all duration-300 overflow-x-hidden ${
+      <main className={`flex-1 pt-[52px] sm:pt-[60px] pb-[52px] md:pb-0 min-h-screen ${
         showSidebar ? 'md:ml-20' : ''
       }`}>
         {children}

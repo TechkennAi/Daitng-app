@@ -1,373 +1,488 @@
-'use client';
+"use client";
 
-import { useState, useEffect } from 'react';
-import { useSession } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { useProStatus } from '@/hooks/useProStatus';
 import { toast } from 'react-hot-toast';
-import { PlusIcon, MagnifyingGlassIcon, UserGroupIcon, GlobeAltIcon, LockClosedIcon, UsersIcon, DocumentTextIcon } from '@heroicons/react/24/outline';
-import { FaMessage, FaHeart } from 'react-icons/fa6';
-import { useProfile } from '@/contexts/ProfileContext';
-import { Crown } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { 
+  Shield, 
+  Users, 
+  MessageSquare, 
+  Lock, 
+  ChevronRight, 
+  Star, 
+  Flag, 
+  MapPin, 
+  Activity,
+  Globe,
+  Award
+} from 'lucide-react';
+import { Button, Card, CardBody, Chip, Spinner } from '@heroui/react';
 
-interface MilitaryGroup {
+type User = {
+  id: string;
+  name: string | null;
+  email: string;
+  image?: string | null;
+  // Optional fields if the API returns them
+  rank?: string;
+  branch?: string;
+};
+
+type Comment = {
+  id: string;
+  content: string;
+  createdAt: string;
+  user: User;
+};
+
+type Post = {
+  id: string;
+  content: string;
+  imageUrl?: string | null;
+  createdAt: string;
+  likesCount: number;
+  liked?: boolean;
+  user: User;
+  comments: Comment[];
+};
+
+type GroupInfo = {
   id: string;
   name: string;
-  description?: string;
-  branch?: string;
-  category?: string;
-  imageUrl?: string;
+  description?: string | null;
   isPublic: boolean;
-  createdAt: string;
-  createdBy: {
-    id: string;
-    name: string;
-    email: string;
-  };
-  _count: {
-    members: number;
-    posts: number;
-  };
-}
+  postsCount: number;
+  membersCount: number;
+  isMember?: boolean;
+};
 
-export default function MilitaryHubPage() {
-  const { data: session, status } = useSession();
-  const router = useRouter();
-  const [groups, setGroups] = useState<MilitaryGroup[]>([]);
-  const [myGroups, setMyGroups] = useState<MilitaryGroup[]>([]);
+export default function MilitaryHubIntroPage() {
+  const { isPro, loading: proLoading } = useProStatus();
+  const [group, setGroup] = useState<GroupInfo | null>(null);
+  const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'all' | 'my'>('all');
-  const { profile, isProfileComplete } = useProfile();
-  const [hasProAccess, setHasProAccess] = useState(false);
-  const [filters, setFilters] = useState({
-    branch: '',
-    category: ''
-  });
+  const [error, setError] = useState<string | null>(null);
 
-  const handleGroupCreated = () => {
-    fetchGroups();
-  };
+  // Notify and block when user is not Pro on this page
+  useEffect(() => {
+    if (!proLoading && !isPro) {
+      toast.error('Military Hub is for Pro members only. Upgrade to access.');
+    }
+  }, [proLoading, isPro]);
 
   useEffect(() => {
-    if (status === 'loading') return;
-    if (!session) {
-      router.push('/auth/signin');
-      return;
-    }
-    checkProAccess();
-    fetchGroups();
-  }, [session, status, router]);
+    const load = async () => {
+      try {
+        setLoading(true);
+        const [infoRes, postsRes] = await Promise.all([
+          fetch('/api/military-hub/global-feed/info'),
+          fetch('/api/military-hub/global-feed?page=1&limit=3')
+        ]);
 
-  const checkProAccess = async () => {
-    try {
-      const response = await fetch('/api/subscription/check-pro');
-      if (response.ok) {
-        const data = await response.json();
-        setHasProAccess(data.hasProAccess);
-      }
-    } catch (error) {
-      console.error('Error checking pro access:', error);
-    }
-  };
-
-  const fetchGroups = async () => {
-    try {
-      setLoading(true);
-      
-      // Fetch all public groups
-      const allGroupsRes = await fetch('/api/military-hub/groups');
-      if (allGroupsRes.ok) {
-        const allGroupsData = await allGroupsRes.json();
-        setGroups(allGroupsData.groups);
-      }
-
-      // Fetch user's groups
-      const myGroupsRes = await fetch('/api/military-hub/groups?my=true');
-      if (myGroupsRes.ok) {
-        const myGroupsData = await myGroupsRes.json();
-        setMyGroups(myGroupsData.groups);
-      }
-    } catch (error) {
-      console.error('Error fetching groups:', error);
-      toast.error('Failed to load groups');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleJoinGroup = async (groupId: string) => {
-    try {
-      const response = await fetch(`/api/military-hub/groups/${groupId}/members`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
+        if (!infoRes.ok) {
+          throw new Error('Failed to load group info');
         }
-      });
+        const infoData = await infoRes.json();
+        setGroup(infoData.group);
 
-      if (response.ok) {
-        toast.success('Successfully joined the group!');
-        fetchGroups(); // Refresh groups
-      } else {
-        const error = await response.json();
-        toast.error(error.error || 'Failed to join group');
+        if (postsRes.ok) {
+          const postsData = await postsRes.json();
+          setPosts(postsData.posts || []);
+        } else {
+          setPosts([]);
+        }
+      } catch (e: any) {
+        console.error(e);
+        setError(e.message || 'Something went wrong');
+      } finally {
+        setLoading(false);
       }
-    } catch (error) {
-      console.error('Error joining group:', error);
-      toast.error('Failed to join group');
+    };
+    if (isPro) {
+      load();
     }
-  };
+  }, [isPro]);
 
-  const filteredGroups = groups.filter(group => {
-    if (filters.branch && group.branch !== filters.branch) return false;
-    if (filters.category && group.category !== filters.category) return false;
-    return true;
-  });
-
-  const displayGroups = activeTab === 'all' ? filteredGroups : myGroups;
-
-  if (status === 'loading' || loading) {
+  // Restricted Access View
+  if (!isPro && !proLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600"></div>
-      </div>
-    );
-  }
-
-  if (!hasProAccess) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="bg-white rounded-lg shadow-sm p-8 text-center">
-            <Crown className="w-16 h-16 text-yellow-500 mx-auto mb-4" />
-            <h1 className="text-2xl font-bold text-gray-900 mb-2">Military Hub - Pro Feature</h1>
-            <p className="text-gray-600 mb-6">
-              Connect with fellow service members, join military groups, and access exclusive military content.
-              This feature is available for Pro subscribers only.
-            </p>
-            <div className="bg-gradient-to-r from-yellow-50 to-orange-50 rounded-lg p-6 mb-6">
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">Pro Features Include:</h3>
-              <ul className="text-left text-gray-700 space-y-2">
-                <li className="flex items-center"><UserGroupIcon className="w-4 h-4 mr-2 text-green-500" />Access to Military Hub</li>
-                <li className="flex items-center"><UsersIcon className="w-4 h-4 mr-2 text-green-500" />Join exclusive military groups</li>
-                <li className="flex items-center"><FaMessage className="w-4 h-4 mr-2 text-green-500" />Video and audio calls</li>
-                <li className="flex items-center"><Crown className="w-4 h-4 mr-2 text-green-500" />Priority support</li>
-              </ul>
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 relative overflow-hidden">
+        {/* Background Pattern */}
+        <div className="absolute inset-0 opacity-5 pointer-events-none" 
+             style={{ 
+               backgroundImage: 'radial-gradient(circle at 2px 2px, #374151 1px, transparent 0)', 
+               backgroundSize: '24px 24px' 
+             }} 
+        />
+        
+        <motion.div 
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+          className="max-w-md w-full bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200 relative z-10"
+        >
+          <div className="bg-slate-900 p-6 text-center relative overflow-hidden">
+            <div className="absolute inset-0 bg-gradient-to-br from-slate-800 to-slate-900 z-0" />
+            <div className="relative z-10">
+              <div className="w-16 h-16 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-4 border border-red-500/50">
+                <Lock className="w-8 h-8 text-red-500" />
+              </div>
+              <h1 className="text-2xl font-bold text-white tracking-wide uppercase">Restricted Area</h1>
+              <p className="text-slate-400 text-sm mt-1">Clearance Level: PRO Required</p>
             </div>
-            <button className="bg-gradient-to-r from-yellow-500 to-orange-500 text-white px-8 py-3 rounded-lg font-semibold hover:from-yellow-600 hover:to-orange-600 transition-all">
-              Upgrade to Pro
-            </button>
           </div>
-        </div>
+          
+          <div className="p-8">
+            <div className="text-center mb-6">
+              <h2 className="text-lg font-semibold text-slate-800 mb-2">Access Denied</h2>
+              <p className="text-slate-600">
+                The Military Hub is an exclusive network for verified personnel. Upgrade your clearance to access global feeds, unit groups, and specialized resources.
+              </p>
+            </div>
+            
+            <div className="space-y-3 mb-8">
+              <div className="flex items-center text-sm text-slate-700">
+                <Shield className="w-5 h-5 text-green-600 mr-3 flex-shrink-0" />
+                <span>Secure Global Feed Access</span>
+              </div>
+              <div className="flex items-center text-sm text-slate-700">
+                <Users className="w-5 h-5 text-green-600 mr-3 flex-shrink-0" />
+                <span>Unit & Branch Specific Groups</span>
+              </div>
+              <div className="flex items-center text-sm text-slate-700">
+                <Star className="w-5 h-5 text-green-600 mr-3 flex-shrink-0" />
+                <span>Premium Member Badge</span>
+              </div>
+            </div>
+
+            <Button
+              as={Link}
+              href="/subscription"
+              className="w-full bg-gradient-to-r from-slate-800 to-slate-900 text-white font-medium shadow-lg hover:shadow-xl transition-all"
+              size="lg"
+            >
+              Upgrade Clearance
+            </Button>
+          </div>
+        </motion.div>
       </div>
     );
   }
 
+  // Loading State
+  if (loading && !posts.length) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <Spinner size="lg" color="success" label="Loading Intelligence..." />
+      </div>
+    );
+  }
+
+  // Main Authenticated View
   return (
     <div className="min-h-screen bg-slate-50">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {/* Header */}
-        <div className="mb-6">
-          <div className="flex justify-between items-start">
+      {/* Hero Section */}
+      <div className="bg-slate-900 text-white relative overflow-hidden">
+        <div className="absolute inset-0 opacity-20">
+           {/* Abstract Camo or Map Pattern Placeholder */}
+           <svg className="w-full h-full" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+             <defs>
+               <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                 <path d="M 40 0 L 0 0 0 40" fill="none" stroke="currentColor" strokeWidth="0.5"/>
+               </pattern>
+             </defs>
+             <rect width="100%" height="100%" fill="url(#grid)" />
+           </svg>
+        </div>
+        
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 relative z-10">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
             <div>
-              <h1 className="text-2xl font-semibold text-slate-900 mb-1">Military Hub</h1>
-              <p className="text-slate-600 text-sm">Connect with fellow service members and share experiences</p>
+              <div className="flex items-center gap-2 text-green-400 mb-2 font-mono text-sm tracking-wider uppercase">
+                <Shield className="w-4 h-4" />
+                <span>Official Military Network</span>
+              </div>
+              <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight mb-2">
+                MILITARY HUB
+              </h1>
+              <p className="text-slate-400 text-lg max-w-2xl">
+                The central command for connection, shared experiences, and support across all branches.
+              </p>
             </div>
-            {isProfileComplete ? (
-              <button
-                onClick={() => toast.info('Group creation feature coming soon!')}
-                className="bg-slate-900 text-white px-3 py-2 rounded-md hover:bg-slate-800 flex items-center gap-2 text-sm font-medium transition-colors"
-              >
-                <PlusIcon className="h-4 w-4" />
-                Create Group
-              </button>
-            ) : (
-              <div className="bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 rounded-md text-sm">
-                Complete your profile to create groups
+            
+            {group && (
+              <div className="flex gap-4">
+                <div className="text-center px-6 py-3 bg-white/10 backdrop-blur-sm rounded-lg border border-white/10">
+                  <div className="text-2xl font-bold text-white">{group.membersCount}</div>
+                  <div className="text-xs text-slate-400 uppercase tracking-wider">Active Personnel</div>
+                </div>
+                <div className="text-center px-6 py-3 bg-white/10 backdrop-blur-sm rounded-lg border border-white/10">
+                  <div className="text-2xl font-bold text-white">{group.postsCount}</div>
+                  <div className="text-xs text-slate-400 uppercase tracking-wider">Intel Reports</div>
+                </div>
               </div>
             )}
           </div>
         </div>
-
-        {/* Tabs */}
-        <div className="mb-5">
-          <div className="border-b border-slate-200">
-            <nav className="-mb-px flex space-x-6">
-              <button
-                onClick={() => setActiveTab('all')}
-                className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors ${
-                  activeTab === 'all'
-                    ? 'border-slate-900 text-slate-900'
-                    : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                }`}
-              >
-                All Groups ({groups.length})
-              </button>
-              <button
-                onClick={() => setActiveTab('my')}
-                className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors ${
-                  activeTab === 'my'
-                    ? 'border-slate-900 text-slate-900'
-                    : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                }`}
-              >
-                My Groups ({myGroups.length})
-              </button>
-            </nav>
-          </div>
-        </div>
-
-        {/* Filters (only show for 'all' tab) */}
-        {activeTab === 'all' && (
-          <div className="mb-5 bg-white p-4 rounded-lg border border-slate-200">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1.5">Branch</label>
-                <select
-                  value={filters.branch}
-                  onChange={(e) => setFilters({ ...filters, branch: e.target.value })}
-                  className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
-                >
-                  <option value="">All Branches</option>
-                  <option value="Army">Army</option>
-                  <option value="Navy">Navy</option>
-                  <option value="Air Force">Air Force</option>
-                  <option value="Marines">Marines</option>
-                  <option value="Coast Guard">Coast Guard</option>
-                  <option value="Space Force">Space Force</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1.5">Category</label>
-                <select
-                  value={filters.category}
-                  onChange={(e) => setFilters({ ...filters, category: e.target.value })}
-                  className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-500 focus:border-slate-500"
-                >
-                  <option value="">All Categories</option>
-                  <option value="Unit">Unit</option>
-                  <option value="Base">Base</option>
-                  <option value="General">General Discussion</option>
-                  <option value="Veterans">Veterans</option>
-                  <option value="Support">Support</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Groups Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
-          {displayGroups.map((group) => {
-            const isMyGroup = myGroups.some(mg => mg.id === group.id);
-            
-            return (
-              <div key={group.id} className="bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-xl transition-all duration-300">
-                {/* Main Image */}
-                <div className="relative h-48 w-full overflow-hidden">
-                  <img
-                    src={group.imageUrl || "/default-group.png"}
-                    alt={group.name}
-                    className="w-full h-full object-cover"
-                  />
-                  
-                  {/* Public/Private Badge */}
-                  <div className="absolute top-2 right-2">
-                    {group.isPublic ? (
-                      <div className="bg-green-500 text-white font-bold shadow-lg px-2 py-1 rounded-full text-xs">
-                        ✓ Public
-                      </div>
-                    ) : (
-                      <div className="bg-gray-500 text-white font-bold shadow-lg px-2 py-1 rounded-full text-xs">
-                        🔒 Private
-                      </div>
-                    )}
-                  </div>
-                </div>
-                
-                {/* Card Info Section */}
-                <div className="p-3">
-                  <h3 className="text-sm font-bold mb-1 text-gray-900 truncate">{group.name}</h3>
-                  <div className="flex items-center gap-1 text-xs text-gray-600 mb-3">
-                    <UsersIcon className="w-3 h-3" />
-                    <span>{group._count.members}</span>
-                    {group.branch && (
-                      <>
-                        <span>•</span>
-                        <span className="truncate">{group.branch}</span>
-                      </>
-                    )}
-                  </div>
-                  
-                  {/* Chat and Like Buttons */}
-                  <div className="flex gap-2">
-                    <button
-                      className="flex-1 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-semibold py-2 px-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-300 flex items-center justify-center gap-1 text-xs"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        router.push(`/military-hub/groups/${group.id}/chat`);
-                      }}
-                    >
-                      <FaMessage className="w-3 h-3" />
-                      Chat
-                    </button>
-                    <button
-                      className="bg-gradient-to-r from-red-500 to-pink-500 hover:from-red-600 hover:to-pink-600 text-white p-2 rounded-lg shadow-md hover:shadow-lg transition-all duration-300 transform hover:scale-105 flex items-center justify-center"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleJoinGroup(group.id);
-                      }}
-                    >
-                      <FaHeart className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {displayGroups.length === 0 && (
-          <div className="text-center py-8 col-span-full">
-            <UserGroupIcon className="mx-auto h-10 w-10 text-slate-400" />
-            <h3 className="mt-2 text-sm font-medium text-slate-900">
-              {activeTab === 'all' ? 'No groups found' : 'No groups joined yet'}
-            </h3>
-            <p className="mt-1 text-xs text-slate-500">
-              {activeTab === 'all' 
-                ? 'Try adjusting your filters or create a new group.' 
-                : 'Join some groups to see them here.'}
-            </p>
-          </div>
-        )}
       </div>
 
-      {/* Profile Completion Notification */}
-      {!isProfileComplete && (
-        <div className="fixed bottom-4 right-4 bg-amber-50 border border-amber-200 rounded-lg p-3 shadow-lg max-w-xs">
-          <div className="flex items-start space-x-2">
-            <div className="flex-shrink-0">
-              <svg className="h-4 w-4 text-amber-500" viewBox="0 0 20 20" fill="currentColor">
-                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-              </svg>
-            </div>
-            <div className="flex-1">
-              <h3 className="text-xs font-medium text-amber-800">
-                Complete Your Profile
-              </h3>
-              <p className="mt-1 text-xs text-amber-700 leading-relaxed">
-                Finish setting up your profile to unlock all Military Hub features.
-              </p>
-              <div className="mt-2">
-                <button
-                  onClick={() => router.push('/profile')}
-                  className="text-xs bg-amber-200 text-amber-800 px-2 py-1 rounded hover:bg-amber-300 transition-colors font-medium"
-                >
-                  Complete Profile
-                </button>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {error && (
+          <motion.div 
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            className="mb-6 rounded-lg bg-red-50 border border-red-200 p-4 text-red-700 flex items-center gap-3"
+          >
+            <Activity className="w-5 h-5" />
+            {error}
+          </motion.div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Main Feed Column */}
+          <div className="lg:col-span-2 space-y-8">
+            {/* Welcome / Global Feed Card */}
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden"
+            >
+              <div className="p-6">
+                <div className="flex items-start justify-between mb-4">
+                  <div>
+                    <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                      <Globe className="w-5 h-5 text-indigo-600" />
+                      Global Feed
+                    </h2>
+                    <p className="text-slate-600 mt-1">
+                      {group?.description || 'Global posts visible to everyone in the Military Hub'}
+                    </p>
+                  </div>
+                  {group && (
+                    group.isMember ? (
+                      <Chip color="success" variant="flat" size="sm" startContent={<Shield className="w-3 h-3" />}>Joined</Chip>
+                    ) : (
+                      <Button
+                        size="sm"
+                        color="primary"
+                        disabled={!isPro}
+                        onClick={async () => {
+                          if (!group) return;
+                          try {
+                            const res = await fetch(`/api/military-hub/groups/${group.id}/members`, { method: 'POST' });
+                            if (res.ok) {
+                              const infoRes = await fetch('/api/military-hub/global-feed/info');
+                              if (infoRes.ok) {
+                                const info = await infoRes.json();
+                                setGroup(info.group);
+                              } else {
+                                setGroup({ ...group, isMember: true, membersCount: (group.membersCount || 0) + 1 });
+                              }
+                              toast.success('Welcome to the unit!');
+                            }
+                          } catch (e) {
+                            console.error('Join failed', e);
+                            toast.error('Failed to join');
+                          }
+                        }}
+                      >
+                        Join Unit
+                      </Button>
+                    )
+                  )}
+                </div>
+                
+                <div className="bg-slate-50 rounded-lg p-4 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600">
+                      <Activity className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="font-medium text-slate-900">Live Activity</div>
+                      <div className="text-sm text-slate-500">See what's happening now</div>
+                    </div>
+                  </div>
+                  {group && (
+                    <Button
+                      as={Link}
+                      href={`/military-hub/global-feed`}
+                      color="primary"
+                      endContent={<ChevronRight className="w-4 h-4" />}
+                      className="font-medium"
+                    >
+                      Enter Feed
+                    </Button>
+                  )}
+                </div>
               </div>
+            </motion.div>
+
+            {/* Recent Posts Section */}
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <Activity className="w-5 h-5 text-green-600" />
+                  Recent Intel
+                </h3>
+              </div>
+
+              {posts.length === 0 ? (
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
+                  <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <MessageSquare className="w-8 h-8 text-slate-400" />
+                  </div>
+                  <h3 className="text-lg font-medium text-slate-900">No intel reports yet</h3>
+                  <p className="text-slate-500 mt-1">Be the first to share an update in the Global Feed.</p>
+                  {group && (
+                    <Button 
+                      as={Link}
+                      href="/military-hub/global-feed"
+                      className="mt-4"
+                      color="primary"
+                      variant="flat"
+                    >
+                      Post Update
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {posts.map((post, idx) => (
+                    <motion.div
+                      key={post.id}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: idx * 0.1 }}
+                    >
+                      <Card className="border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+                        <CardBody className="p-5">
+                          <div className="flex items-start gap-4">
+                            <Link href={`/public-profile/${post.user.id}`} className="flex-shrink-0">
+                              <div className="h-12 w-12 rounded-full ring-2 ring-offset-2 ring-slate-100 overflow-hidden relative">
+                                {post.user.image ? (
+                                  <Image 
+                                    src={post.user.image} 
+                                    alt={post.user.name || 'User'} 
+                                    fill 
+                                    className="object-cover"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full bg-slate-200 flex items-center justify-center text-slate-500 font-bold">
+                                    {(post.user.name?.charAt(0) || post.user.email.charAt(0)).toUpperCase()}
+                                  </div>
+                                )}
+                              </div>
+                            </Link>
+                            
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between mb-1">
+                                <div>
+                                  <Link href={`/public-profile/${post.user.id}`} className="font-bold text-slate-900 hover:text-indigo-600 transition-colors">
+                                    {post.user.name || post.user.email}
+                                  </Link>
+                                  <div className="text-xs text-slate-500 flex items-center gap-2">
+                                    <span>{new Date(post.createdAt).toLocaleDateString()}</span>
+                                    <span>•</span>
+                                    <span>{new Date(post.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                  </div>
+                                </div>
+                              </div>
+                              
+                              <p className="text-slate-700 whitespace-pre-wrap break-words text-sm leading-relaxed mb-3">
+                                {post.content}
+                              </p>
+                              
+                              {post.imageUrl && (
+                                <div className="mb-3 rounded-lg overflow-hidden border border-slate-100 bg-slate-50">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img src={post.imageUrl} alt="Attachment" className="max-h-96 w-full object-contain" />
+                                </div>
+                              )}
+                              
+                              <div className="flex items-center gap-6 pt-3 border-t border-slate-100">
+                                <div className="flex items-center gap-2 text-slate-500 text-sm">
+                                  <Star className="w-4 h-4" />
+                                  <span>{post.likesCount}</span>
+                                </div>
+                                <div className="flex items-center gap-2 text-slate-500 text-sm">
+                                  <MessageSquare className="w-4 h-4" />
+                                  <span>{post.comments.length}</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </CardBody>
+                      </Card>
+                    </motion.div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
+
+          {/* Sidebar */}
+          <div className="space-y-6">
+            {/* Quick Actions Card */}
+            <Card className="border border-slate-200 shadow-sm">
+              <CardBody className="p-0">
+                <div className="bg-slate-900 p-4">
+                  <h3 className="text-white font-bold flex items-center gap-2">
+                    <Flag className="w-4 h-4 text-green-400" />
+                    Quick Actions
+                  </h3>
+                </div>
+                <div className="p-2">
+                  <Button 
+                    as={Link}
+                    href="/military-hub/global-feed"
+                    variant="light" 
+                    className="w-full justify-start text-slate-700 font-medium"
+                    startContent={<Globe className="w-4 h-4 text-indigo-500" />}
+                  >
+                    View Global Feed
+                  </Button>
+                  <Button 
+                    as={Link}
+                    href="/members"
+                    variant="light" 
+                    className="w-full justify-start text-slate-700 font-medium"
+                    startContent={<Users className="w-4 h-4 text-green-500" />}
+                  >
+                    Find Personnel
+                  </Button>
+                  <Button 
+                    as={Link}
+                    href="/safety"
+                    variant="light" 
+                    className="w-full justify-start text-slate-700 font-medium"
+                    startContent={<Shield className="w-4 h-4 text-red-500" />}
+                  >
+                    Safety Protocols
+                  </Button>
+                </div>
+              </CardBody>
+            </Card>
+
+            {/* Featured or Info Card */}
+            <Card className="border border-yellow-200 bg-yellow-50 shadow-sm">
+              <CardBody className="p-5">
+                <div className="flex items-start gap-3">
+                  <Award className="w-8 h-8 text-yellow-600 flex-shrink-0" />
+                  <div>
+                    <h4 className="font-bold text-yellow-800">Community Guidelines</h4>
+                    <p className="text-sm text-yellow-700 mt-1">
+                      Respect rank and file. Operational security (OPSEC) applies. Keep discussions professional and supportive.
+                    </p>
+                  </div>
+                </div>
+              </CardBody>
+            </Card>
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

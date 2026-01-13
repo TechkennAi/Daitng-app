@@ -67,6 +67,17 @@ model PasswordResetToken {
   @@index([otp])
 }
 
+model EmailVerification {
+  id        String   @id @default(cuid())
+  email     String
+  otp       String
+  expires   DateTime
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([email, otp])
+}
+
 // Main User model
 model User {
   id            String    @id @default(cuid())
@@ -75,9 +86,6 @@ model User {
   emailVerified DateTime?
   image         String?
   password      String?   // For credential-based auth
-  role          String    @default("USER") // USER, ADMIN, MODERATOR
-  subscriptionPlan String @default("FREE") // FREE, PRO, PREMIUM
-  subscriptionExpiry DateTime? // When pro subscription expires
   isGenerated   Boolean   @default(false) // Track if this is a generated user for cleanup
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -98,7 +106,7 @@ model User {
   posts            Post[]
   postLikes        PostLike[]
   comments         Comment[]
-  stories          Story[]
+  commentLikes     CommentLike[]
   
   // Military Hub Relations
   createdGroups    MilitaryGroup[] @relation("GroupCreator")
@@ -106,6 +114,19 @@ model User {
   groupPosts       GroupPost[] @relation("GroupPosts")
   groupPostLikes   GroupPostLike[] @relation("GroupPostLikes")
   groupPostComments GroupPostComment[] @relation("GroupPostComments")
+  
+  // Subscription relation
+  subscription     Subscription? @relation("UserSubscription")
+  
+  // Payment relation
+  payments         Payment[] @relation("UserPayments")
+  
+  // Paystack subscription relations
+  paymentTransactions PaymentTransaction[] @relation("UserPaymentTransactions")
+  paystackSubscription UserSubscription? @relation("UserPaystackSubscription")
+  
+  // Customer Care relation
+  customerCareSubmissions CustomerCare[] @relation("CustomerCareSubmissions")
 }
 
 // Detailed profile information
@@ -124,6 +145,7 @@ model Profile {
   lastSeen          DateTime @default(now())
   joinDate          DateTime @default(now())
   profileCompleted  Boolean  @default(false) // Track if initial profile setup is completed
+  profileViews      Int      @default(0)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -348,26 +370,119 @@ model PostLike {
   @@index([userId])
 }
 
-// Customer care complaints
-model CustomerComplaint {
+// Customer Care model for support submissions
+model CustomerCare {
+  id        String   @id @default(cuid())
+  userId    String?  // Optional - anonymous submissions allowed
+  email     String   // Contact email
+  name      String?  // Contact name
+  subject   String   // Subject/category of the inquiry
+  priority  String   // Low, Medium, High, Urgent
+  message   String   // The actual message/complaint
+  status    String   @default("open") // open, in_progress, resolved, closed
+  adminNotes String? // Internal notes from admin
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  resolvedAt DateTime?
+
+  user User? @relation("CustomerCareSubmissions", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status])
+  @@index([priority])
+  @@index([createdAt])
+}
+
+// Payment model for tracking individual payments
+model Payment {
+  id              String    @id @default(cuid())
+  userId          String
+  reference       String    @unique // Payment reference from gateway
+  amount          Float     // Amount in naira
+  currency        String    @default("NGN")
+  status          String    @default("pending") // "pending", "success", "failed", "cancelled"
+  provider        String    // "paystack", "korapay", etc.
+  planId          String?   // Associated subscription plan
+  planName        String?   // Plan name for reference
+  gatewayResponse String?   // Raw response from payment gateway
+  paidAt          DateTime? // When payment was completed
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  metadata        String?   // JSON string for additional data
+  gatewayData     String?   // JSON string for gateway-specific data
+
+  user User @relation("UserPayments", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@index([reference])
+  @@index([provider])
+}
+
+// Subscription model for tracking user subscriptions
+model Subscription {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  planId            String   // e.g., "1-month", "3-months", "6-months"
+  planName          String   // e.g., "1 Month Pro", "3 Months Pro"
+  amount            Int      // Amount in kobo (Nigerian currency smallest unit)
+  currency          String   @default("NGN")
+  status            String   // "active", "expired", "cancelled", "pending"
+  koraPayReference  String?  @unique // Kora Pay transaction reference
+  koraPayCustomerId String?  // Kora Pay customer ID
+  startDate         DateTime
+  endDate           DateTime
+  isActive          Boolean  @default(false)
+  autoRenew         Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation("UserSubscription", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@index([endDate])
+  @@index([koraPayReference])
+}
+
+// Payment transactions for Paystack integration
+model PaymentTransaction {
   id           String   @id @default(cuid())
-  subject      String
-  category     String   @default("other") // technical, account, billing, harassment, privacy, feature, other
-  description  String
-  priority     String   @default("medium") // low, medium, high, urgent
-  status       String   @default("open") // open, in_progress, resolved, closed
-  userEmail    String
-  userName     String
-  adminResponse String?
+  userId       String
+  reference    String   @unique // Paystack transaction reference
+  amount       Int      // Amount in kobo
+  planId       String   // Subscription plan ID
+  status       String   @default("pending") // "pending", "completed", "failed"
+  paystackData String?  // JSON string of Paystack response data
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  user User @relation("UserPaymentTransactions", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([reference])
   @@index([status])
-  @@index([priority])
-  @@index([category])
-  @@index([userEmail])
-  @@index([createdAt])
 }
+
+// User subscriptions for Paystack plans
+model UserSubscription {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  planId             String   // "basic", "premium", "vip"
+  status             String   @default("active") // "active", "expired", "cancelled"
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user User @relation("UserPaystackSubscription", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@index([currentPeriodEnd])
+}
+
+
 
 // Comments on posts
 model Comment {
@@ -375,13 +490,33 @@ model Comment {
   postId    String
   userId    String
   content   String
+  parentId  String?  // For nested replies
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post    Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent  Comment? @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies Comment[] @relation("CommentReplies")
+  likes   CommentLike[]
 
   @@index([postId])
+  @@index([userId])
+  @@index([parentId])
+}
+
+// Likes on comments
+model CommentLike {
+  id        String   @id @default(cuid())
+  commentId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([commentId, userId])
+  @@index([commentId])
   @@index([userId])
 }
 
@@ -475,22 +610,4 @@ model GroupPostComment {
 
   @@index([postId])
   @@index([userId])
-}
-
-// Stories that expire after 24 hours
-model Story {
-  id        String   @id @default(cuid())
-  userId    String
-  mediaUrl  String   // URL to image or video
-  mediaType String   // "image" or "video"
-  caption   String?  // Optional caption
-  expiresAt DateTime // 24 hours from creation
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@index([expiresAt])
-  @@index([createdAt])
 }

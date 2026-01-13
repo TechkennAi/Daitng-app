@@ -4,14 +4,16 @@
 // adjust the path if necessary
 import "./globals.css";
 import { Providers } from "@/components/Providers";
-import TopNav from "../components/navbar/TopNav";
+import FacebookStyleNav from "../components/navbar/FacebookStyleNav";
 import AuthenticatedLayout from "@/components/AuthenticatedLayout";
+import CallNotificationListener from "@/components/CallNotificationListener";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "African Uniform Dating - Connect with African Military Personnel",
   description: "The premier dating platform for African military personnel. Find meaningful connections, build lasting relationships, and connect with verified service members across Africa.",
   keywords: "African military dating, uniform dating, military personnel, African singles, military relationships",
+  viewport: "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no",
 };
 
 export default function RootLayout({
@@ -21,10 +23,11 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="overflow-x-hidden">
+      <body>
         <Providers>
-          <TopNav />
+          <FacebookStyleNav />
           <AuthenticatedLayout>
+            <CallNotificationListener />
             {children}
           </AuthenticatedLayout>
         </Providers>

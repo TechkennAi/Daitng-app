@@ -13,6 +13,29 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    const proUser = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      include: { subscription: true, paystackSubscription: true },
+    });
+
+    if (!proUser) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
+    const now = new Date();
+    const isProActive = proUser.subscription
+      ? proUser.subscription.isActive &&
+        proUser.subscription.status === 'active' &&
+        new Date(proUser.subscription.endDate) > now
+      : proUser.paystackSubscription
+        ? proUser.paystackSubscription.status === 'active' &&
+          new Date(proUser.paystackSubscription.currentPeriodEnd) > now
+        : false;
+
+    if (!isProActive) {
+      return NextResponse.json({ error: 'Pro subscription required' }, { status: 403 });
+    }
+
     const { groupId } = params;
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get('page') || '1');
@@ -50,7 +73,17 @@ export async function GET(
             id: true,
             name: true,
             email: true,
-            image: true
+            image: true,
+            profile: {
+              select: {
+                photos: {
+                  where: { isMain: true },
+                  orderBy: { createdAt: 'asc' },
+                  take: 1,
+                  select: { url: true }
+                }
+              }
+            }
           }
         },
         likes: {
@@ -71,7 +104,17 @@ export async function GET(
                 id: true,
                 name: true,
                 email: true,
-                image: true
+                image: true,
+                profile: {
+                  select: {
+                    photos: {
+                      where: { isMain: true },
+                      orderBy: { createdAt: 'asc' },
+                      take: 1,
+                      select: { url: true }
+                    }
+                  }
+                }
               }
             }
           },
@@ -96,8 +139,32 @@ export async function GET(
 
     const totalPages = Math.ceil(totalPosts / limit);
 
+    const mapUser = (u: any) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      image: u.image ?? u.profile?.photos?.[0]?.url ?? null
+    });
+
+    const formattedPosts = posts.map((p: any) => ({
+      id: p.id,
+      content: p.content,
+      imageUrl: p.imageUrl || null,
+      createdAt: p.createdAt,
+      likesCount: p.likesCount,
+      user: mapUser(p.user),
+      likes: p.likes,
+      comments: p.comments.map((c: any) => ({
+        id: c.id,
+        content: c.content,
+        createdAt: c.createdAt,
+        user: mapUser(c.user)
+      })),
+      _count: p._count
+    }));
+
     return NextResponse.json({
-      posts,
+      posts: formattedPosts,
       pagination: {
         page,
         limit,
@@ -147,7 +214,16 @@ export async function POST(
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    // Check if user is a member of the group
+    // Check group visibility and membership. Allow posting if group is public OR the user is a member.
+    const group = await prisma.militaryGroup.findUnique({
+      where: { id: groupId },
+      select: { isPublic: true }
+    });
+
+    if (!group) {
+      return NextResponse.json({ error: 'Group not found' }, { status: 404 });
+    }
+
     const membership = await prisma.groupMember.findUnique({
       where: {
         groupId_userId: {
@@ -157,9 +233,10 @@ export async function POST(
       }
     });
 
-    if (!membership) {
+    const canPost = group.isPublic || !!membership;
+    if (!canPost) {
       return NextResponse.json(
-        { error: 'Must be a group member to post' },
+        { error: 'Access denied. Join this private group to post.' },
         { status: 403 }
       );
     }

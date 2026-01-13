@@ -3,8 +3,8 @@ import React, { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { redirect, useRouter } from 'next/navigation';
 
-import { Card, CardBody, Avatar, Button, Chip, Spinner } from '@heroui/react';
-import { HiHeart, HiChatBubbleLeftRight, HiSparkles } from 'react-icons/hi2';
+import { Card, CardBody, Avatar, Button, Chip, Spinner, Input } from '@heroui/react';
+import { HiHeart, HiChatBubbleLeftRight, HiSparkles, HiMagnifyingGlass } from 'react-icons/hi2';
 import { GiMilitaryFort } from 'react-icons/gi';
 
 interface Match {
@@ -60,6 +60,8 @@ const fetchMatches = async () => {
 export default function MatchesPage() {
   const { data: session, status } = useSession();
   const [matches, setMatches] = useState<Match[]>([]);
+  const [filteredMatches, setFilteredMatches] = useState<Match[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
@@ -78,6 +80,7 @@ export default function MatchesPage() {
         try {
           const matchesData = await fetchMatches();
           setMatches(matchesData);
+          setFilteredMatches(matchesData);
         } catch (err) {
           setError('Failed to load matches. Please try again.');
         } finally {
@@ -88,6 +91,25 @@ export default function MatchesPage() {
 
     loadMatches();
   }, [status]);
+
+  // Filter matches based on search query
+  useEffect(() => {
+    if (!searchQuery.trim()) {
+      setFilteredMatches(matches);
+    } else {
+      const filtered = matches.filter(match => {
+        const matchedUser = getMatchedUser(match);
+        const searchLower = searchQuery.toLowerCase();
+        return (
+          matchedUser.name?.toLowerCase().includes(searchLower) ||
+          matchedUser.profile?.rank?.toLowerCase().includes(searchLower) ||
+          matchedUser.profile?.branch?.toLowerCase().includes(searchLower) ||
+          matchedUser.profile?.location?.toLowerCase().includes(searchLower)
+        );
+      });
+      setFilteredMatches(filtered);
+    }
+  }, [searchQuery, matches]);
 
   if (status === 'loading') {
     return (
@@ -119,40 +141,52 @@ export default function MatchesPage() {
   };
 
   return (
-      <div className="min-h-screen bg-gradient-to-br from-purple-900 via-pink-900 to-red-900 relative overflow-hidden">
-        {/* Animated Background Elements */}
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100 relative overflow-hidden">
+        {/* Modern Background Pattern */}
         <div className="absolute inset-0">
-          <div className="absolute top-20 left-10 w-72 h-72 bg-pink-500/20 rounded-full blur-3xl animate-pulse"></div>
-          <div className="absolute top-40 right-20 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl animate-pulse delay-1000"></div>
-          <div className="absolute bottom-20 left-1/3 w-80 h-80 bg-red-500/20 rounded-full blur-3xl animate-pulse delay-2000"></div>
+          <div className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(circle_at_50%_50%,rgba(59,130,246,0.1),transparent_50%)] opacity-60"></div>
+          <div className="absolute top-20 right-20 w-64 h-64 bg-gradient-to-r from-blue-200/30 to-indigo-200/30 rounded-full blur-2xl"></div>
+          <div className="absolute bottom-32 left-16 w-80 h-80 bg-gradient-to-r from-indigo-200/20 to-purple-200/20 rounded-full blur-3xl"></div>
         </div>
         
-        <div className="relative z-10 p-6">
-          {/* Enhanced Header */}
-          <div className="text-center mb-12 pt-8">
-            <div className="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-r from-pink-500 to-red-500 rounded-full mb-6 shadow-2xl animate-bounce">
-              <HiHeart className="w-10 h-10 text-white" />
+        <div className="relative z-10 p-3 sm:p-6">
+          {/* Modern Header */}
+          <div className="text-center mb-6 sm:mb-8 pt-4 sm:pt-6">
+            <div className="inline-flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-2xl mb-3 sm:mb-4 shadow-lg">
+              <HiHeart className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
             </div>
-            <h1 className="text-5xl font-bold bg-gradient-to-r from-pink-300 via-purple-300 to-red-300 bg-clip-text text-transparent mb-4 animate-fade-in">
+            <h1 className="text-2xl sm:text-4xl font-bold text-gray-800 mb-2 sm:mb-3">
               Your Connections
             </h1>
-            <p className="text-pink-200 text-lg font-medium animate-fade-in-delay">
-              ✨ Hearts that found their way to each other ✨
+            <p className="text-gray-600 text-sm sm:text-base font-medium mb-4">
+              {filteredMatches.length} of {matches.length} connections
             </p>
-            <div className="mt-4 flex justify-center">
-              <div className="bg-white/10 backdrop-blur-sm rounded-full px-6 py-2 border border-white/20">
-                <span className="text-white font-semibold">{matches.length} Active Connections</span>
-              </div>
+            
+            {/* Search Input */}
+            <div className="max-w-md mx-auto mb-4">
+              <Input
+                placeholder="Search by name, rank, branch, or location..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                startContent={<HiMagnifyingGlass className="w-4 h-4 text-gray-400" />}
+                classNames={{
+                  base: "max-w-full",
+                  mainWrapper: "h-full",
+                  input: "text-sm",
+                  inputWrapper: "h-12 bg-white/80 backdrop-blur-sm border border-gray-200 shadow-sm hover:border-blue-300 focus-within:border-blue-500 transition-colors"
+                }}
+                size="lg"
+              />
             </div>
           </div>
 
           {/* Error Message */}
           {error && (
-            <div className="bg-red-500/20 backdrop-blur-sm border border-red-400/30 text-red-200 px-6 py-4 rounded-2xl mb-8 max-w-md mx-auto">
-              <p className="font-medium">{error}</p>
+            <div className="bg-red-50 border border-red-200 text-red-700 px-4 sm:px-6 py-4 rounded-xl mb-6 sm:mb-8 max-w-md mx-auto">
+              <p className="font-medium text-sm sm:text-base">{error}</p>
               <Button
                 onClick={() => window.location.reload()}
-                className="mt-3 bg-gradient-to-r from-red-500 to-pink-500 text-white shadow-lg hover:shadow-xl transition-all duration-300"
+                className="mt-3 bg-red-500 text-white shadow-sm hover:shadow-md transition-all duration-300 touch-manipulation"
                 size="sm"
               >
                 Try Again
@@ -163,100 +197,74 @@ export default function MatchesPage() {
           {/* Loading State */}
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-16">
-              <div className="relative">
-                <Spinner size="lg" className="text-pink-400" />
-                <div className="absolute inset-0 animate-ping">
-                  <div className="w-12 h-12 border-4 border-pink-400/30 rounded-full"></div>
-                </div>
-              </div>
-              <p className="mt-6 text-pink-200 text-lg font-medium animate-pulse">Discovering your connections...</p>
+              <Spinner size="lg" className="text-blue-500" />
+              <p className="mt-4 text-gray-600 text-base font-medium">Loading your connections...</p>
             </div>
-          ) : matches.length > 0 ? (
-            /* Enhanced Matches Grid */
-            <div className="grid gap-6 max-w-4xl mx-auto">
-            {matches.map((match, index) => {
+          ) : filteredMatches.length > 0 ? (
+            /* Modern Matches Grid */
+            <div className="grid gap-3 sm:gap-4 max-w-3xl mx-auto px-3 sm:px-4">
+            {filteredMatches.map((match, index) => {
               const matchedUser = getMatchedUser(match);
               const mainPhoto = getMainPhoto(matchedUser.profile?.photos || []);
               
               return (
                 <div 
                   key={match.id} 
-                  className="group relative overflow-hidden rounded-3xl bg-white/10 backdrop-blur-md border border-white/20 hover:bg-white/20 transition-all duration-500 cursor-pointer transform hover:scale-[1.02] hover:shadow-2xl animate-slide-up animate-pulse-glow"
-                  style={{ animationDelay: `${index * 0.1}s` }}
+                  className="group relative overflow-hidden rounded-xl bg-white/90 backdrop-blur-sm border border-gray-200 hover:border-blue-300 hover:shadow-md transition-all duration-300 cursor-pointer touch-manipulation active:scale-[0.98]"
                   onClick={() => handleMatchClick(matchedUser)}
                 >
-                  {/* Gradient Overlay */}
-                  <div className="absolute inset-0 bg-gradient-to-r from-pink-500/10 via-purple-500/10 to-red-500/10 opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
-                  
-                  {/* Floating sparkles */}
-                  <div className="absolute top-4 right-4 text-yellow-300 animate-sparkle opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                    <HiSparkles className="w-5 h-5" />
-                  </div>
-                  
-                  <div className="relative p-6">
-                    <div className="flex items-center space-x-6">
-                      {/* Enhanced Avatar */}
+                  <div className="relative p-3 sm:p-4">
+                    <div className="flex items-center space-x-3 sm:space-x-4">
+                      {/* Compact Avatar */}
                       <div className="relative">
-                        <div className="absolute inset-0 bg-gradient-to-r from-pink-400 to-red-400 rounded-full animate-pulse opacity-75"></div>
                         <Avatar
                           src={mainPhoto}
                           alt={matchedUser.name || 'User'}
-                          className="w-20 h-20 relative z-10 ring-4 ring-white/30 shadow-xl"
+                          className="w-12 h-12 sm:w-14 sm:h-14 ring-2 ring-blue-200 shadow-sm flex-shrink-0"
                         />
                         {/* Online Status */}
-                        <div className="absolute -bottom-1 -right-1 w-6 h-6 bg-green-400 rounded-full border-3 border-white shadow-lg animate-bounce"></div>
+                        <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-green-400 rounded-full border-2 border-white shadow-sm"></div>
                       </div>
                       
-                      {/* Enhanced Content */}
-                      <div className="flex-1">
-                        <div className="flex items-center space-x-3 mb-3">
-                          <h3 className="text-2xl font-bold text-white">
+                      {/* Compact Content */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center space-x-2 mb-1 sm:mb-2">
+                          <h3 className="text-base sm:text-lg font-semibold text-gray-800 truncate">
                             {matchedUser.name || 'Unknown'}
                             {matchedUser.profile?.age && (
-                              <span className="text-pink-300">, {matchedUser.profile.age}</span>
+                              <span className="text-gray-600">, {matchedUser.profile.age}</span>
                             )}
                           </h3>
-                          <div className="flex items-center space-x-1">
-                            <HiHeart className="w-5 h-5 text-pink-400 animate-pulse" />
-                            <HiSparkles className="w-4 h-4 text-yellow-400 animate-spin" />
-                          </div>
+                          <HiHeart className="w-4 h-4 text-red-500 flex-shrink-0" />
                         </div>
                         
                         {matchedUser.profile && (
-                          <div className="flex items-center text-purple-200 mb-3">
-                            <GiMilitaryFort className="w-5 h-5 mr-2 text-yellow-400" />
-                            <span className="font-semibold">{matchedUser.profile.rank}</span>
-                            <span className="mx-2 text-pink-300">•</span>
-                            <span className="text-pink-200">{matchedUser.profile.branch}</span>
+                          <div className="flex items-center text-gray-600 mb-1 sm:mb-2">
+                            <GiMilitaryFort className="w-3 h-3 sm:w-4 sm:h-4 mr-1 text-blue-600 flex-shrink-0" />
+                            <span className="font-medium text-xs sm:text-sm truncate">{matchedUser.profile.rank}</span>
+                            <span className="mx-1 text-gray-400">•</span>
+                            <span className="text-xs sm:text-sm truncate">{matchedUser.profile.branch}</span>
                           </div>
                         )}
                         
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="bg-white/20 backdrop-blur-sm rounded-full px-4 py-1">
-                            <span className="text-white text-sm font-medium">
-                              💕 Matched {new Date(match.createdAt).toLocaleDateString()}
-                            </span>
-                          </div>
-                        </div>
-                        
                         {matchedUser.profile?.location && (
-                          <div className="flex items-center text-pink-200">
-                            <span className="text-lg mr-2">📍</span>
-                            <span className="font-medium">{matchedUser.profile.location}</span>
+                          <div className="flex items-center text-gray-500">
+                            <span className="text-sm mr-1 flex-shrink-0">📍</span>
+                            <span className="text-xs sm:text-sm truncate">{matchedUser.profile.location}</span>
                           </div>
                         )}
                       </div>
                       
-                      {/* Enhanced Chat Button */}
+                      {/* Compact Chat Button */}
                       <Button
                         isIconOnly
-                        className="bg-gradient-to-r from-pink-500 to-red-500 text-white shadow-xl hover:shadow-2xl transform hover:scale-110 transition-all duration-300 w-14 h-14 rounded-full"
+                        className="bg-blue-500 text-white shadow-sm hover:shadow-md hover:bg-blue-600 transition-all duration-200 w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex-shrink-0 touch-manipulation active:scale-95"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleStartChat(matchedUser);
                         }}
                       >
-                        <HiChatBubbleLeftRight className="w-6 h-6" />
+                        <HiChatBubbleLeftRight className="w-4 h-4 sm:w-5 sm:h-5" />
                       </Button>
                     </div>
                   </div>
@@ -265,51 +273,42 @@ export default function MatchesPage() {
             })}
           </div>
           ) : (
-            /* Enhanced Empty State */
-            <div className="text-center py-20 max-w-2xl mx-auto">
-              <div className="relative mb-8">
-                <div className="text-8xl mb-4 animate-bounce">💕</div>
-                <div className="absolute top-0 left-1/2 transform -translate-x-1/2 w-32 h-32 bg-pink-500/20 rounded-full blur-3xl animate-pulse"></div>
-              </div>
-              
-              <h3 className="text-4xl font-bold text-white mb-4 animate-fade-in">
-                Your Love Story Awaits
-              </h3>
-              <p className="text-pink-200 text-lg mb-8 leading-relaxed animate-fade-in-delay">
-                ✨ Every great connection starts with a single heart ✨<br/>
-                Discover amazing military singles who are waiting to meet someone like you!
-              </p>
-              
-              <div className="space-y-4">
-                <Button
-                  onClick={() => router.push('/members')}
-                  className="bg-gradient-to-r from-pink-500 via-purple-500 to-red-500 text-white text-lg px-8 py-6 rounded-2xl shadow-2xl hover:shadow-pink-500/25 transform hover:scale-105 transition-all duration-300 font-semibold"
-                  startContent={<HiSparkles className="w-6 h-6 animate-spin" />}
-                >
-                  Start Your Journey
-                </Button>
-                
-                <div className="flex justify-center space-x-8 mt-8">
-                  <div className="text-center">
-                    <div className="w-16 h-16 bg-gradient-to-r from-pink-500 to-red-500 rounded-full flex items-center justify-center mb-2 mx-auto">
-                      <HiHeart className="w-8 h-8 text-white" />
-                    </div>
-                    <p className="text-pink-200 text-sm font-medium">Like Profiles</p>
-                  </div>
-                  <div className="text-center">
-                    <div className="w-16 h-16 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full flex items-center justify-center mb-2 mx-auto">
-                      <HiSparkles className="w-8 h-8 text-white" />
-                    </div>
-                    <p className="text-pink-200 text-sm font-medium">Get Matches</p>
-                  </div>
-                  <div className="text-center">
-                    <div className="w-16 h-16 bg-gradient-to-r from-red-500 to-pink-500 rounded-full flex items-center justify-center mb-2 mx-auto">
-                      <HiChatBubbleLeftRight className="w-8 h-8 text-white" />
-                    </div>
-                    <p className="text-pink-200 text-sm font-medium">Start Chatting</p>
-                  </div>
+            /* Modern Empty State */
+            <div className="text-center py-12 sm:py-16 max-w-lg mx-auto px-4">
+              {searchQuery ? (
+                <div>
+                  <div className="text-4xl sm:text-5xl mb-4">🔍</div>
+                  <h3 className="text-xl sm:text-2xl font-semibold text-gray-800 mb-3">
+                    No matches found
+                  </h3>
+                  <p className="text-gray-600 text-sm sm:text-base mb-6">
+                    Try adjusting your search terms or clear the search to see all connections.
+                  </p>
+                  <Button
+                    onClick={() => setSearchQuery('')}
+                    className="bg-blue-500 text-white hover:bg-blue-600 transition-colors"
+                  >
+                    Clear Search
+                  </Button>
                 </div>
-              </div>
+              ) : (
+                <div>
+                  <div className="text-4xl sm:text-5xl mb-4">💕</div>
+                  <h3 className="text-xl sm:text-2xl font-semibold text-gray-800 mb-3">
+                    No connections yet
+                  </h3>
+                  <p className="text-gray-600 text-sm sm:text-base mb-6">
+                    Start exploring profiles to find your perfect match!
+                  </p>
+                  <Button
+                    onClick={() => router.push('/members')}
+                    className="bg-blue-500 text-white hover:bg-blue-600 transition-colors"
+                    startContent={<HiSparkles className="w-4 h-4" />}
+                  >
+                    Discover Members
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </div>

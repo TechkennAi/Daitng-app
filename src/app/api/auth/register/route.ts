@@ -1,21 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
+import { hash } from 'bcryptjs';
+import { prisma } from '@/lib/prisma';
 import { registerSchema } from '@/lib/schemas/RegisterSchema';
+import { z } from 'zod';
 
-const prisma = new PrismaClient();
+const registerWithOtpSchema = registerSchema.extend({
+  otp: z.string().length(6, 'OTP must be 6 digits'),
+});
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    
-    // Validate the request body
-    const validatedData = registerSchema.parse(body);
-    const { name, email, password } = validatedData;
+    const { email, password, name, otp } = registerWithOtpSchema.parse(body);
 
     // Check if user already exists
     const existingUser = await prisma.user.findUnique({
-      where: { email }
+      where: { email },
     });
 
     if (existingUser) {
@@ -25,43 +25,71 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Hash the password
-    const hashedPassword = await bcrypt.hash(password, 12);
-
-    // Create the user
-    const user = await prisma.user.create({
-      data: {
-        name,
+    // Verify OTP
+    const verification = await prisma.emailVerification.findFirst({
+      where: {
         email,
-        password: hashedPassword,
-      }
+        otp,
+        verified: true,
+      },
     });
 
-    // Remove password from response
-    const { password: _, ...userWithoutPassword } = user;
+    if (!verification) {
+      return NextResponse.json(
+        { error: 'Invalid or unverified email. Please verify your email first.' },
+        { status: 400 }
+      );
+    }
 
-    return NextResponse.json(
-      { 
-        message: 'User created successfully',
-        user: userWithoutPassword 
+    // Check if verification is still valid (within 1 hour of verification)
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    if (verification.createdAt < oneHourAgo) {
+      return NextResponse.json(
+        { error: 'Email verification has expired. Please verify your email again.' },
+        { status: 400 }
+      );
+    }
+
+    // Hash password
+    const hashedPassword = await hash(password, 12);
+
+    // Create user with verified email
+    const user = await prisma.user.create({
+      data: {
+        email,
+        password: hashedPassword,
+        name,
+        emailVerified: new Date(), // Mark email as verified
       },
-      { status: 201 }
-    );
+    });
+
+    // Clean up verification record
+    await prisma.emailVerification.delete({
+      where: { id: verification.id },
+    });
+
+    return NextResponse.json({
+      message: 'User created successfully',
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        emailVerified: user.emailVerified,
+      },
+    });
   } catch (error) {
     console.error('Registration error:', error);
     
-    if (error instanceof Error && error.name === 'ZodError') {
+    if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: 'Invalid input data' },
+        { error: 'Invalid input data', details: error.errors },
         { status: 400 }
       );
     }
 
     return NextResponse.json(
-      { error: 'Internal server error' },
+      { error: 'Something went wrong' },
       { status: 500 }
     );
-  } finally {
-    await prisma.$disconnect();
   }
 }

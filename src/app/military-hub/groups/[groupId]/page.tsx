@@ -2,7 +2,9 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { toast } from 'react-hot-toast';
+import { useProStatus } from '@/hooks/useProStatus';
 import {
   UserGroupIcon,
   ChatBubbleLeftIcon,
@@ -92,6 +94,7 @@ interface MilitaryGroup {
 }
 
 export default function GroupPage({ params }: { params: { groupId: string } }) {
+  const { isPro } = useProStatus();
   const [group, setGroup] = useState<MilitaryGroup | null>(null);
   const [posts, setPosts] = useState<GroupPost[]>([]);
   const [members, setMembers] = useState<GroupMember[]>([]);
@@ -165,6 +168,7 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
   };
 
   const handleJoinGroup = async () => {
+    if (!isPro) return;
     try {
       const response = await fetch(`/api/military-hub/groups/${params.groupId}/members`, {
         method: 'POST',
@@ -185,6 +189,7 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
   };
 
   const handleLeaveGroup = async () => {
+    if (!isPro) return;
     try {
       const response = await fetch(`/api/military-hub/groups/${params.groupId}/members`, {
         method: 'DELETE',
@@ -204,6 +209,7 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
   };
 
   const handleCreatePost = async () => {
+    if (!isPro) return;
     if (!newPostContent.trim()) return;
 
     try {
@@ -231,6 +237,7 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
   };
 
   const handleLikePost = async (postId: string) => {
+    if (!isPro) return;
     try {
       const response = await fetch(`/api/military-hub/posts/${postId}/likes`, {
         method: 'POST',
@@ -245,6 +252,7 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
   };
 
   const handleAddComment = async (postId: string) => {
+    if (!isPro) return;
     const content = newCommentContent[postId];
     if (!content?.trim()) return;
 
@@ -334,7 +342,7 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h1 className="text-3xl font-bold text-gray-900">{group.name}</h1>
-              <p className="text-gray-600 mt-2">{group.description}</p>
+              <p className="text-gray-600 mt-2 break-words">{group.description}</p>
             </div>
             <div className="flex items-center space-x-4">
               <span className={`px-3 py-1 text-sm rounded-full ${
@@ -346,15 +354,17 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
               </span>
               {!group.isMember ? (
                 <button
+                  disabled={!isPro}
                   onClick={handleJoinGroup}
-                  className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700"
+                  className={`px-4 py-2 rounded-lg ${isPro ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-gray-300 text-gray-600 cursor-not-allowed'}`}
                 >
                   Join Group
                 </button>
               ) : (
                 <button
+                  disabled={!isPro}
                   onClick={handleLeaveGroup}
-                  className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700"
+                  className={`px-4 py-2 rounded-lg ${isPro ? 'bg-red-600 text-white hover:bg-red-700' : 'bg-gray-300 text-gray-600 cursor-not-allowed'}`}
                 >
                   Leave Group
                 </button>
@@ -371,7 +381,12 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
               <ChatBubbleLeftIcon className="w-4 h-4" />
               <span>{group._count.posts} posts</span>
             </div>
-            <span>Created by {formatUserName(group.creator)}</span>
+            <span>
+              Created by{' '}
+              <Link href={`/public-profile/${group.creator.id}`} className="text-green-700 hover:underline">
+                {formatUserName(group.creator)}
+              </Link>
+            </span>
           </div>
         </div>
       </div>
@@ -405,23 +420,25 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
       {/* Content */}
       {activeTab === 'posts' ? (
         <div className="space-y-6">
-          {/* Create Post */}
-          {group.isMember && (
+          {/* Create Post: allow for public groups or members */}
+          {(group.isPublic || group.isMember) && (
             <div className="bg-white rounded-lg shadow-md p-6">
               {!showNewPost ? (
                 <button
+                  disabled={!isPro}
                   onClick={() => setShowNewPost(true)}
-                  className="w-full text-left p-4 border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-500"
+                  className={`w-full text-left p-4 border border-gray-300 rounded-lg ${isPro ? 'hover:bg-gray-50 text-gray-500' : 'text-gray-400 cursor-not-allowed bg-gray-50'}`}
                 >
                   Share something with the group...
                 </button>
               ) : (
                 <div>
                   <textarea
+                    disabled={!isPro}
                     value={newPostContent}
                     onChange={(e) => setNewPostContent(e.target.value)}
                     placeholder="Share something with the group..."
-                    className="w-full p-4 border border-gray-300 rounded-lg resize-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                    className={`w-full p-4 border border-gray-300 rounded-lg resize-none ${isPro ? 'focus:ring-2 focus:ring-green-500 focus:border-transparent' : 'bg-gray-50 text-gray-400 cursor-not-allowed'}`}
                     rows={4}
                   />
                   <div className="flex justify-end space-x-2 mt-4">
@@ -435,9 +452,9 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
                       Cancel
                     </button>
                     <button
+                      disabled={!isPro || !newPostContent.trim()}
                       onClick={handleCreatePost}
-                      disabled={!newPostContent.trim()}
-                      className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                      className={`px-4 py-2 rounded-lg ${isPro ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-gray-300 text-gray-600 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
                     >
                       Post
                     </button>
@@ -451,16 +468,21 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
           {posts.map((post) => (
             <div key={post.id} className="bg-white rounded-lg shadow-md p-6">
               <div className="flex items-start space-x-4">
-                <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center">
-                  <span className="text-green-700 font-semibold">
-                    {formatUserName(post.author).charAt(0)}
-                  </span>
-                </div>
+                <Link href={`/public-profile/${post.author.id}`} className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center overflow-hidden shrink-0">
+                  {post.author?.profile && (post.author as any).image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={(post.author as any).image} alt={formatUserName(post.author)} className="w-10 h-10 object-cover" />
+                  ) : (
+                    <span className="text-green-700 font-semibold">
+                      {formatUserName(post.author).charAt(0)}
+                    </span>
+                  )}
+                </Link>
                 <div className="flex-1">
                   <div className="flex items-center space-x-2 mb-2">
-                    <span className="font-semibold text-gray-900">
+                    <Link href={`/public-profile/${post.author.id}`} className="font-semibold text-gray-900 hover:underline">
                       {formatUserName(post.author)}
-                    </span>
+                    </Link>
                     {formatUserTitle(post.author) && (
                       <span className="text-sm text-gray-500">
                         • {formatUserTitle(post.author)}
@@ -470,12 +492,13 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
                       • {new Date(post.createdAt).toLocaleDateString()}
                     </span>
                   </div>
-                  <p className="text-gray-800 mb-4">{post.content}</p>
+                  <p className="text-gray-800 mb-4 break-words whitespace-pre-wrap">{post.content}</p>
                   
                   <div className="flex items-center space-x-6">
                     <button
+                      disabled={!isPro}
                       onClick={() => handleLikePost(post.id)}
-                      className="flex items-center space-x-2 text-gray-500 hover:text-red-500"
+                      className={`flex items-center space-x-2 ${isPro ? 'text-gray-500 hover:text-red-500' : 'text-gray-400 cursor-not-allowed'}`}
                     >
                       {post.isLiked ? (
                         <HeartSolidIcon className="w-5 h-5 text-red-500" />
@@ -486,7 +509,7 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
                     </button>
                     <button
                       onClick={() => toggleComments(post.id)}
-                      className="flex items-center space-x-2 text-gray-500 hover:text-blue-500"
+                      className={`flex items-center space-x-2 ${isPro ? 'text-gray-500 hover:text-blue-500' : 'text-gray-400 cursor-not-allowed'}`}
                     >
                       <ChatBubbleLeftIcon className="w-5 h-5" />
                       <span>{post._count.comments}</span>
@@ -498,46 +521,47 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
                     <div className="mt-4 border-t pt-4">
                       {comments[post.id]?.map((comment) => (
                         <div key={comment.id} className="flex items-start space-x-3 mb-3">
-                          <div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center">
+                          <Link href={`/public-profile/${comment.author.id}`} className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center overflow-hidden shrink-0">
                             <span className="text-gray-600 text-sm font-semibold">
                               {formatUserName(comment.author).charAt(0)}
                             </span>
-                          </div>
+                          </Link>
                           <div className="flex-1">
                             <div className="flex items-center space-x-2 mb-1">
-                              <span className="font-medium text-sm text-gray-900">
+                              <Link href={`/public-profile/${comment.author.id}`} className="font-medium text-sm text-gray-900 hover:underline">
                                 {formatUserName(comment.author)}
-                              </span>
+                              </Link>
                               <span className="text-xs text-gray-500">
                                 {new Date(comment.createdAt).toLocaleDateString()}
                               </span>
                             </div>
-                            <p className="text-sm text-gray-800">{comment.content}</p>
+                            <p className="text-sm text-gray-800 break-words">{comment.content}</p>
                           </div>
                         </div>
                       ))}
                       
                       {/* Add Comment */}
-                      {group.isMember && (
+                      {(group.isPublic || group.isMember) && (
                         <div className="flex items-start space-x-3 mt-4">
                           <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
                             <span className="text-green-700 text-sm font-semibold">You</span>
                           </div>
                           <div className="flex-1">
                             <textarea
+                              disabled={!isPro}
                               value={newCommentContent[post.id] || ''}
                               onChange={(e) => setNewCommentContent(prev => ({
                                 ...prev,
                                 [post.id]: e.target.value
                               }))}
                               placeholder="Add a comment..."
-                              className="w-full p-2 border border-gray-300 rounded-lg resize-none text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                              className={`w-full p-2 border border-gray-300 rounded-lg resize-none text-sm ${isPro ? 'focus:ring-2 focus:ring-green-500 focus:border-transparent' : 'bg-gray-50 text-gray-400 cursor-not-allowed'}`}
                               rows={2}
                             />
                             <button
+                              disabled={!isPro || !newCommentContent[post.id]?.trim()}
                               onClick={() => handleAddComment(post.id)}
-                              disabled={!newCommentContent[post.id]?.trim()}
-                              className="mt-2 bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                              className={`mt-2 px-3 py-1 rounded text-sm ${isPro ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-gray-300 text-gray-600 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}
                             >
                               Comment
                             </button>
@@ -556,7 +580,7 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
               <ChatBubbleLeftIcon className="w-16 h-16 text-gray-300 mx-auto mb-4" />
               <h3 className="text-lg font-medium text-gray-900 mb-2">No posts yet</h3>
               <p className="text-gray-500">
-                {group.isMember ? 'Be the first to share something!' : 'Join the group to see posts'}
+                {(group.isPublic || group.isMember) ? 'Be the first to share something!' : 'Join the group to see posts'}
               </p>
             </div>
           )}
@@ -570,15 +594,15 @@ export default function GroupPage({ params }: { params: { groupId: string } }) {
               {members.map((member) => (
                 <div key={member.id} className="flex items-center justify-between">
                   <div className="flex items-center space-x-4">
-                    <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center">
+                    <Link href={`/public-profile/${member.user.id}`} className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center overflow-hidden">
                       <span className="text-green-700 font-semibold">
                         {formatUserName(member.user).charAt(0)}
                       </span>
-                    </div>
+                    </Link>
                     <div>
-                      <div className="font-medium text-gray-900">
+                      <Link href={`/public-profile/${member.user.id}`} className="font-medium text-gray-900 hover:underline">
                         {formatUserName(member.user)}
-                      </div>
+                      </Link>
                       {formatUserTitle(member.user) && (
                         <div className="text-sm text-gray-500">
                           {formatUserTitle(member.user)}

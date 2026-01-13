@@ -3,9 +3,9 @@ import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 
 interface RouteParams {
-  params: {
+  params: Promise<{
     postId: string;
-  };
+  }>;
 }
 
 // POST - Like a post
@@ -16,12 +16,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { postId } = params;
+    const { postId } = await params;
 
     // Check if post exists
     const post = await prisma.post.findUnique({
       where: { id: postId },
-      select: { id: true }
+      select: { id: true, userId: true }
     });
 
     if (!post) {
@@ -31,9 +31,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // Check if already liked
     const existingLike = await prisma.postLike.findUnique({
       where: {
-        userId_postId: {
-          userId: session.user.id,
-          postId: postId
+        postId_userId: {
+          postId: postId,
+          userId: session.user.id
         }
       }
     });
@@ -49,6 +49,27 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         postId: postId
       }
     });
+
+    // Create notification if not self-like
+    if (post.userId !== session.user.id) {
+      try {
+        await prisma.notification.create({
+          data: {
+            userId: post.userId,
+            type: 'like',
+            title: `${session.user.name || 'Someone'} liked your post`,
+            message: 'Your post received a new like!',
+            data: JSON.stringify({
+              postId,
+              senderId: session.user.id
+            })
+          }
+        });
+      } catch (error) {
+        console.error('Error creating like notification:', error);
+        // Don't fail the request if notification fails
+      }
+    }
 
     // Get updated like count
     const likeCount = await prisma.postLike.count({
@@ -74,14 +95,14 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { postId } = params;
+    const { postId } = await params;
 
     // Check if like exists
     const existingLike = await prisma.postLike.findUnique({
       where: {
-        userId_postId: {
-          userId: session.user.id,
-          postId: postId
+        postId_userId: {
+          postId: postId,
+          userId: session.user.id
         }
       }
     });
@@ -93,9 +114,9 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     // Remove like
     await prisma.postLike.delete({
       where: {
-        userId_postId: {
-          userId: session.user.id,
-          postId: postId
+        postId_userId: {
+          postId: postId,
+          userId: session.user.id
         }
       }
     });

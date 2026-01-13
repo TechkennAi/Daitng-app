@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
       }
     });
 
-    // Extract matched user IDs
+    // Extract matched user IDs, including the current user
     const matchedUserIds = matches.reduce((acc: string[], match) => {
       if (match.user1Id === session.user.id && !acc.includes(match.user2Id)) {
         acc.push(match.user2Id);
@@ -50,16 +50,9 @@ export async function GET(request: NextRequest) {
         acc.push(match.user1Id);
       }
       return acc;
-    }, []);
+    }, [session.user.id]);
 
-    // If no matches, return empty feed
-    if (matchedUserIds.length === 0) {
-      const emptyResponse = { posts: [], hasMore: false, totalMatches: 0 };
-      feedCache.set(cacheKey, { data: emptyResponse, timestamp: Date.now() });
-      return NextResponse.json(emptyResponse);
-    }
-
-    // Fetch posts from matched users only
+    // Fetch posts from matched users and current user
     const posts = await prisma.post.findMany({
       where: {
         userId: {
@@ -87,9 +80,18 @@ export async function GET(request: NextRequest) {
             }
           }
         },
+        postLikes: {
+          where: {
+            userId: session.user.id
+          },
+          select: {
+            userId: true
+          }
+        },
         _count: {
           select: {
-            comments: true
+            comments: true,
+            postLikes: true
           }
         }
       },
@@ -110,6 +112,8 @@ export async function GET(request: NextRequest) {
       createdAt: post.createdAt,
       updatedAt: post.updatedAt,
       comments: post._count.comments,
+      likes: post._count.postLikes,
+      isLiked: post.postLikes.length > 0,
       user: {
         id: post.user.id,
         name: post.user.name,

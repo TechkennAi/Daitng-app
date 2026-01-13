@@ -26,37 +26,47 @@ export async function GET(request: NextRequest) {
       take: 50 // Limit to 50 most recent notifications
     });
 
-    // Parse the data field for each notification to include sender info
-    const notificationsWithSender = await Promise.all(notifications.map(async notification => {
-      let parsedData = null;
+    // Parse data and batch fetch all unique senderIds to avoid N+1 queries
+    const parsedList = notifications.map((notification) => {
       try {
-        parsedData = notification.data ? JSON.parse(notification.data) : null;
+        const parsed = notification.data ? JSON.parse(notification.data) : null;
+        return { notification, parsed };
       } catch (error) {
         console.error('Error parsing notification data:', error);
+        return { notification, parsed: null };
       }
-      
-      let validSenderId = null;
-      let validSenderName = null;
-      
-      // Validate that senderId exists in database
-      if (parsedData?.senderId) {
-        const senderExists = await prisma.user.findUnique({
-          where: { id: parsedData.senderId },
+    });
+
+    const senderIds = Array.from(
+      new Set(
+        parsedList
+          .map((item) => item.parsed?.senderId)
+          .filter((id) => typeof id === 'string' && id.length > 0)
+      )
+    );
+
+    const sendersById = senderIds.length
+      ? await prisma.user.findMany({
+          where: { id: { in: senderIds } },
           select: { id: true, name: true }
-        });
-        
-        if (senderExists) {
-          validSenderId = parsedData.senderId;
-          validSenderName = parsedData.senderName || senderExists.name;
-        }
-      }
-      
+        }).then((users) =>
+          users.reduce<Record<string, { id: string; name: string | null }>>((acc, u) => {
+            acc[u.id] = { id: u.id, name: u.name ?? null };
+            return acc;
+          }, {})
+        )
+      : {};
+
+    const notificationsWithSender = parsedList.map(({ notification, parsed }) => {
+      const senderId = parsed?.senderId || null;
+      const sender = senderId ? sendersById[senderId] : undefined;
+
       return {
         ...notification,
-        senderId: validSenderId,
-        senderName: validSenderName
+        senderId: sender ? sender.id : null,
+        senderName: sender ? parsed?.senderName || sender.name : null
       };
-    }));
+    });
 
     // Get unread count
     const unreadCount = await prisma.notification.count({
@@ -66,10 +76,14 @@ export async function GET(request: NextRequest) {
       }
     });
 
-    return NextResponse.json({
+    // Add short-term cache headers to reduce repeated SELECTs for identical requests
+    const response = NextResponse.json({
       notifications: notificationsWithSender,
       unreadCount
     });
+    // Cache for 10 seconds on CDN and allow client to revalidate quickly
+    response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=10');
+    return response;
   } catch (error) {
     console.error('Error fetching notifications:', error);
     return NextResponse.json(

@@ -66,7 +66,7 @@ const Dashboard = () => {
     };
 
     let totalCompletion = 0;
-    const incompleteSections = [];
+    const incompleteSections: string[] = [];
     
     Object.entries(sections).forEach(([key, section]) => {
       const filledFields = section.fields.filter(field => {
@@ -101,7 +101,7 @@ const Dashboard = () => {
               <GiMilitaryFort className="w-8 h-8 text-white" />
             </div>
             <div>
-              <h1 className="text-3xl font-bold text-slate-800">Welcome back, {session.user.name}</h1>
+              <h1 className="text-3xl font-bold text-slate-800">Welcome back, {profile?.firstName ? `${profile.firstName} ${profile.lastName}` : session.user.name}</h1>
               <p className="text-slate-600">Ready to connect with fellow service members?</p>
             </div>
           </div>
@@ -120,12 +120,12 @@ const Dashboard = () => {
             <div className="flex items-center space-x-6">
               <Avatar
                 src={profileImageSrc}
-                name={session.user.name || 'User'}
+                name={profile?.firstName ? `${profile.firstName} ${profile.lastName}` : session.user.name || 'User'}
                 size="lg"
                 className="w-20 h-20"
               />
               <div className="flex-1">
-                <h2 className="text-2xl font-semibold text-slate-800 mb-2">{session.user.name}</h2>
+                <h2 className="text-2xl font-semibold text-slate-800 mb-2">{profile?.firstName ? `${profile.firstName} ${profile.lastName}` : session.user.name}</h2>
                 <p className="text-slate-600 mb-3">{session.user.email}</p>
                 <div className="flex space-x-2">
                   <Chip color="success" variant="flat" startContent={<GiMedal className="w-4 h-4" />}>

@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
       }
     });
 
-    return NextResponse.json({ unreadCount });
+    return NextResponse.json({ count: unreadCount });
   } catch (error) {
     console.error('Error fetching unread message count:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

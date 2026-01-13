@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma';
 // POST /api/military-hub/posts/[postId]/likes - Like/Unlike a post
 export async function POST(
   request: NextRequest,
-  { params }: { params: { postId: string } }
+  { params }: { params: Promise<{ postId: string }> }
 ) {
   try {
     const session = await auth();
@@ -13,15 +13,30 @@ export async function POST(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { postId } = params;
+    const { postId } = await params;
 
     // Get user
     const user = await prisma.user.findUnique({
-      where: { email: session.user.email }
+      where: { email: session.user.email },
+      include: { subscription: true, paystackSubscription: true }
     });
 
     if (!user) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
+    const now = new Date();
+    const isProActive = user.subscription
+      ? user.subscription.isActive &&
+        user.subscription.status === 'active' &&
+        new Date(user.subscription.endDate) > now
+      : user.paystackSubscription
+        ? user.paystackSubscription.status === 'active' &&
+          new Date(user.paystackSubscription.currentPeriodEnd) > now
+        : false;
+
+    if (!isProActive) {
+      return NextResponse.json({ error: 'Pro subscription required' }, { status: 403 });
     }
 
     // Check if post exists and user has access
@@ -42,11 +57,12 @@ export async function POST(
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
 
-    // Check if user is a member of the group
+    // Allow liking/unliking if the group is public OR the user is a member
     const isMember = post.group.members.length > 0;
-    if (!isMember) {
+    const canLike = post.group.isPublic || isMember;
+    if (!canLike) {
       return NextResponse.json(
-        { error: 'Must be a group member to like posts' },
+        { error: 'Access denied. Join this private group to like posts.' },
         { status: 403 }
       );
     }
@@ -110,6 +126,23 @@ export async function POST(
 
       likesCount = updatedPost.likesCount;
       liked = true;
+
+      // Notify post author about the like (non-blocking)
+      try {
+        if (post.userId && post.userId !== user.id) {
+          await prisma.notification.create({
+            data: {
+              userId: post.userId,
+              type: 'like',
+              title: 'New like on your post',
+              message: `${user.name ?? user.email} liked your post`,
+              data: JSON.stringify({ senderId: user.id, senderName: user.name ?? null, postId, postType: 'group_post' })
+            }
+          });
+        }
+      } catch (e) {
+        console.warn('Notification creation failed:', e);
+      }
     }
 
     return NextResponse.json({
@@ -129,7 +162,7 @@ export async function POST(
 // GET /api/military-hub/posts/[postId]/likes - Get users who liked the post
 export async function GET(
   request: NextRequest,
-  { params }: { params: { postId: string } }
+  { params }: { params: Promise<{ postId: string }> }
 ) {
   try {
     const session = await auth();
@@ -137,7 +170,7 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { postId } = params;
+    const { postId } = await params;
 
     // Check if post exists and user has access
     const post = await prisma.groupPost.findUnique({

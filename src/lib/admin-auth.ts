@@ -3,37 +3,37 @@ import { NextRequest } from 'next/server';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your-admin-secret-key';
 
-export interface AdminTokenPayload {
+export interface AdminUser {
   email: string;
   role: string;
   iat: number;
-  exp: number;
 }
 
-export function verifyAdminToken(token: string): AdminTokenPayload | null {
+export function verifyAdminToken(request: NextRequest): AdminUser | null {
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as AdminTokenPayload;
+    const authHeader = request.headers.get('authorization');
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return null;
+    }
+
+    const token = authHeader.substring(7); // Remove 'Bearer ' prefix
+    const decoded = jwt.verify(token, JWT_SECRET) as AdminUser;
+    
     if (decoded.role !== 'admin') {
       return null;
     }
+
     return decoded;
   } catch (error) {
+    console.error('Admin token verification error:', error);
     return null;
   }
 }
 
-export function getAdminTokenFromRequest(request: NextRequest): string | null {
-  const authHeader = request.headers.get('authorization');
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    return authHeader.substring(7);
+export function requireAdminAuth(request: NextRequest): AdminUser {
+  const admin = verifyAdminToken(request);
+  if (!admin) {
+    throw new Error('Unauthorized: Admin access required');
   }
-  return null;
-}
-
-export function requireAdminAuth(request: NextRequest): AdminTokenPayload | null {
-  const token = getAdminTokenFromRequest(request);
-  if (!token) {
-    return null;
-  }
-  return verifyAdminToken(token);
+  return admin;
 }
